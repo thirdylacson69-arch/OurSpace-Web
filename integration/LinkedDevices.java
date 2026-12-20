@@ -27,16 +27,16 @@ public final class LinkedDevices {
         this.endpoint = endpoint;
     }
     private interface Work { void run() throws Exception; }
-    private void background(Work work) {
-        new Thread(() -> {
+    private void background(final Work work) {
+        new Thread(new Runnable(){ public void run(){
             try { work.run(); }
             catch(Exception e) {
                 android.util.Log.e("AppError", "Linked device operation failed", e);
-                host.runOnUiThread(() -> Toast.makeText(host,"Link unavailable. Try again.",Toast.LENGTH_SHORT).show());
+                host.runOnUiThread(new Runnable(){ public void run(){Toast.makeText(host,"Link unavailable. Try again.",Toast.LENGTH_SHORT).show();}});
             }
-        },"OurSpaceLinkedDevices").start();
+        }},"OurSpaceLinkedDevices").start();
     }
-    private void ui(Runnable work) { host.runOnUiThread(() -> { if(!host.isFinishing()&&!host.isDestroyed())work.run(); }); }
+    private void ui(final Runnable work) { host.runOnUiThread(new Runnable(){ public void run(){ if(!host.isFinishing()&&!host.isDestroyed())work.run(); }}); }
     private JSONObject post(String path, JSONObject body, String owner) throws Exception {
         FirebaseUser user=FirebaseAuth.getInstance().getCurrentUser();
         if(user==null||!owner.equals(user.getUid()))throw new SecurityException();
@@ -59,8 +59,8 @@ public final class LinkedDevices {
         if(raw==null||!raw.matches("ourspace-link:v2:[a-f0-9]{32}:[a-f0-9]{64}:[0-9]{13}:[0-9]{6}")){
             Toast.makeText(host,"Invalid OurSpace code",Toast.LENGTH_SHORT).show();return;
         }
-        String[] fields=raw.split(":");
-        long expires=Long.parseLong(fields[4]);
+        final String[] fields=raw.split(":");
+        final long expires=Long.parseLong(fields[4]);
         if(expires<=System.currentTimeMillis()||expires>System.currentTimeMillis()+120000L){
             Toast.makeText(host,"Code expired. Generate another.",Toast.LENGTH_SHORT).show();return;
         }
@@ -68,12 +68,17 @@ public final class LinkedDevices {
         if(user==null)return;
         if(fields[2].equals("00000000000000000000000000000000")){Toast.makeText(host,"Scanner test only. No device linked.",1).show();return;}
         final String owner=user.getUid(),code=fields[5];
-        ui(()->new AlertDialog.Builder(host).setTitle("Link OurSpace Web")
+        ui(new Runnable(){ public void run(){
+                new AlertDialog.Builder(host).setTitle("Link OurSpace Web")
             .setMessage("Confirm the code on your browser: "+code+". Approving grants this browser access to your account. Only approve your own device.")
-            .setNegativeButton("Cancel",null).setPositiveButton("Approve",(d,w)->background(()->{
+            .setNegativeButton("Cancel",null).setPositiveButton("Approve",new android.content.DialogInterface.OnClickListener(){ public void onClick(android.content.DialogInterface d, final int w){
+                    background(new Work(){ public void run() throws Exception {
                 post("/pair/approve",new JSONObject().put("id",fields[2]).put("hash",fields[3]).put("expires",expires).put("code",code),owner);
-                ui(()->Toast.makeText(host,"Device approved",Toast.LENGTH_SHORT).show());
-            })).show());
+                ui(new Runnable(){ public void run(){
+                Toast.makeText(host,"Device approved",Toast.LENGTH_SHORT).show();}});
+                }});
+            }}).show();
+        }});
     }
     public void scan() {
         if(android.os.Build.VERSION.SDK_INT>=23 && host.checkSelfPermission(android.Manifest.permission.CAMERA)!=0){
@@ -92,8 +97,8 @@ public final class LinkedDevices {
         void start(){
             dialog=new AlertDialog.Builder(host).setTitle("Scan OurSpace Web QR")
                 .setView(preview).setNegativeButton("Cancel",null)
-                .setNeutralButton("Paste code",(d,w)->enterCode()).create();
-            dialog.setOnDismissListener(d->stop());
+                .setNeutralButton("Paste code",new android.content.DialogInterface.OnClickListener(){ public void onClick(android.content.DialogInterface d, final int w){enterCode();}}).create();
+            dialog.setOnDismissListener(new android.content.DialogInterface.OnDismissListener(){public void onDismiss(android.content.DialogInterface ignored){stop();}});
             preview.setSurfaceTextureListener(this);
             engine.getSettings().setAllowFileAccess(false);
             engine.getSettings().setAllowContentAccess(false);
@@ -101,14 +106,14 @@ public final class LinkedDevices {
             engine.getSettings().setJavaScriptEnabled(true);
             engine.setWebViewClient(new android.webkit.WebViewClient(){
                 public void onPageFinished(android.webkit.WebView v,String url){
-                    if(!closed)v.evaluateJavascript("typeof jsQR==='function'",result->{
+                    if(!closed)v.evaluateJavascript("typeof jsQR==='function'",new android.webkit.ValueCallback<String>(){ public void onReceiveValue(String result){
                         if(!"true".equals(result)){fail();return;}
                         ready=true; next();
-                    });
+                    }});
                 }
             });
             dialog.show();
-            preview.getViewTreeObserver().addOnWindowFocusChangeListener(focused->{if(!focused&&!closed){dialog.dismiss();stop();}});
+            preview.getViewTreeObserver().addOnWindowFocusChangeListener(new android.view.ViewTreeObserver.OnWindowFocusChangeListener(){public void onWindowFocusChanged(boolean focused){if(!focused&&!closed){dialog.dismiss();stop();}}});
             engine.loadData(android.util.Base64.encodeToString(("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none';script-src 'unsafe-inline'\"><script>"+decoder()+"</script>").getBytes(StandardCharsets.UTF_8),2),"text/html","base64");
         }
         void stop(){
@@ -139,20 +144,20 @@ public final class LinkedDevices {
         }
         void next(){
             if(closed||!ready||camera==null)return;
-            if(!preview.hasWindowFocus()){preview.postDelayed(()->next(),250);return;}
-            camera.setOneShotPreviewCallback((bytes,cam)->{
+            if(!preview.hasWindowFocus()){preview.postDelayed(new Runnable(){ public void run(){next();}},250);return;}
+            camera.setOneShotPreviewCallback(new android.hardware.Camera.PreviewCallback(){public void onPreviewFrame(byte[] bytes,android.hardware.Camera cam){
                 if(closed||cam!=camera)return;
                 if(bytes==null){fail();return;}
                 android.hardware.Camera.Size size=cam.getParameters().getPreviewSize();
                 String y=android.util.Base64.encodeToString(bytes,0,size.width*size.height,2);
                 String js="(function(){var a=atob('"+y+"'),b=new Uint8ClampedArray(a.length*4);for(var i=0;i<a.length;i++){b[4*i]=b[4*i+1]=b[4*i+2]=a.charCodeAt(i);b[4*i+3]=255}var q=jsQR(b,"+size.width+","+size.height+",{inversionAttempts:'dontInvert'});return q?q.data:''})()";
-                engine.evaluateJavascript(js,result->{
+                engine.evaluateJavascript(js,new android.webkit.ValueCallback<String>(){ public void onReceiveValue(String result){
                     if(closed)return;
                     if(result!=null&&result.matches("\"ourspace-link:v2:[a-f0-9]{32}:[a-f0-9]{64}:[0-9]{13}:[0-9]{6}\"")){
                         dialog.dismiss();stop();onScanned(result.substring(1,result.length()-1));
-                    }else preview.postDelayed(()->next(),160);
-                });
-            });
+                    }else preview.postDelayed(new Runnable(){ public void run(){next();}},160);
+                }});
+            }});
         }
         public boolean onSurfaceTextureDestroyed(android.graphics.SurfaceTexture s){stop();dialog.dismiss();return true;}
         public void onSurfaceTextureSizeChanged(android.graphics.SurfaceTexture s,int w,int h){}
@@ -162,27 +167,33 @@ public final class LinkedDevices {
         throw new IllegalStateException("Bundle jsQR at build time");
     }
     public void enterCode() {
-        android.widget.EditText input=new android.widget.EditText(host);
+        final android.widget.EditText input=new android.widget.EditText(host);
         input.setHint("Paste OurSpace link code");
         input.setSingleLine(true);
         new AlertDialog.Builder(host).setTitle("Link a device")
             .setMessage("Scan the QR using a trusted device camera or copy the link code from the OurSpace browser, then paste the code here.")
             .setView(input).setNegativeButton("Cancel",null)
-            .setPositiveButton("Continue",(d,w)->onScanned(input.getText().toString().trim())).show();
+            .setPositiveButton("Continue",new android.content.DialogInterface.OnClickListener(){ public void onClick(android.content.DialogInterface d, final int w){onScanned(input.getText().toString().trim());}}).show();
     }
     public void showDevices() {
         FirebaseUser user=FirebaseAuth.getInstance().getCurrentUser();if(user==null)return;
         final String owner=user.getUid();
-        background(()->{
+        background(new Work(){ public void run() throws Exception {
             JSONArray list=post("/pair/devices",new JSONObject(),owner).getJSONArray("devices");
-            String[] labels=new String[list.length()],ids=new String[list.length()];
+            final String[] labels=new String[list.length()],ids=new String[list.length()];
             for(int i=0;i<list.length();i++){JSONObject row=list.getJSONObject(i);ids[i]=row.getString("id");labels[i]=row.getString("label")+" · "+new java.util.Date(row.getLong("createdAt"));}
-            ui(()->new AlertDialog.Builder(host).setTitle("Linked devices")
-                .setItems(labels,(d,w)->new AlertDialog.Builder(host).setTitle("Log out this device?")
-                    .setNegativeButton("Cancel",null).setPositiveButton("Log out",(dialog,which)->background(()->{
+            ui(new Runnable(){ public void run(){
+                new AlertDialog.Builder(host).setTitle("Linked devices")
+                .setItems(labels,new android.content.DialogInterface.OnClickListener(){ public void onClick(android.content.DialogInterface d, final int w){
+                    new AlertDialog.Builder(host).setTitle("Log out this device?")
+                    .setNegativeButton("Cancel",null).setPositiveButton("Log out",new android.content.DialogInterface.OnClickListener(){ public void onClick(android.content.DialogInterface d, int which){
+                    background(new Work(){ public void run() throws Exception {
                         post("/pair/revoke",new JSONObject().put("id",ids[w]),owner);
-                        ui(this::showDevices);
-                    })).show()).setPositiveButton("Close",null).show());
-        });
+                        ui(new Runnable(){ public void run(){LinkedDevices.this.showDevices();}});
+                    }});
+                }}).show();
+            }}).setPositiveButton("Close",null).show();
+            }});
+        }});
     }
 }
