@@ -16,12 +16,12 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.TimeUnit;
 
-/** Integration helper. Host activity supplies QR scanner result and a deployed HTTPS pairing endpoint. */
+/** Integration helper. Local QR capture and authenticated device approval. */
 public final class LinkedDevices {
     private final Activity host;
     private final String endpoint;
     public LinkedDevices(Activity host, String endpoint) {
-        if (!endpoint.startsWith("https://") || endpoint.endsWith("/"))
+        if (!"https://ourspace-vm.thirdylacson69.workers.dev".equals(endpoint))
             throw new IllegalArgumentException("Trusted HTTPS pairing endpoint required");
         this.host = host;
         this.endpoint = endpoint;
@@ -73,6 +73,92 @@ public final class LinkedDevices {
                 post("/pair/approve",new JSONObject().put("id",fields[2]).put("hash",fields[3]).put("expires",expires).put("code",code),owner);
                 ui(()->Toast.makeText(host,"Device approved",Toast.LENGTH_SHORT).show());
             })).show());
+    }
+    public void scan() {
+        if(android.os.Build.VERSION.SDK_INT>=23 && host.checkSelfPermission(android.Manifest.permission.CAMERA)!=0){
+            host.requestPermissions(new String[]{android.Manifest.permission.CAMERA}, 43182);
+            Toast.makeText(host,"After allowing camera, tap Link a device again.",Toast.LENGTH_LONG).show();
+            return;
+        }
+        new Reader().start();
+    }
+    private final class Reader implements android.view.TextureView.SurfaceTextureListener {
+        final android.view.TextureView preview=new android.view.TextureView(host);
+        final android.webkit.WebView engine=new android.webkit.WebView(host);
+        AlertDialog dialog;
+        android.hardware.Camera camera;
+        boolean closed, ready;
+        void start(){
+            dialog=new AlertDialog.Builder(host).setTitle("Scan OurSpace Web QR")
+                .setView(preview).setNegativeButton("Cancel",null)
+                .setNeutralButton("Paste code",(d,w)->enterCode()).create();
+            dialog.setOnDismissListener(d->stop());
+            preview.setSurfaceTextureListener(this);
+            engine.getSettings().setAllowFileAccess(false);
+            engine.getSettings().setAllowContentAccess(false);
+            engine.getSettings().setBlockNetworkLoads(true);
+            engine.getSettings().setJavaScriptEnabled(true);
+            engine.setWebViewClient(new android.webkit.WebViewClient(){
+                public void onPageFinished(android.webkit.WebView v,String url){
+                    if(!closed)v.evaluateJavascript("typeof jsQR==='function'",result->{
+                        if(!"true".equals(result)){fail();return;}
+                        ready=true; next();
+                    });
+                }
+            });
+            dialog.show();
+            preview.getViewTreeObserver().addOnWindowFocusChangeListener(focused->{if(!focused&&!closed){dialog.dismiss();stop();}});
+            engine.loadData(android.util.Base64.encodeToString(("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none';script-src 'unsafe-inline'\"><script>"+decoder()+"</script>").getBytes(StandardCharsets.UTF_8),2),"text/html","base64");
+        }
+        void stop(){
+            if(closed)return;
+            closed=true;
+            if(camera!=null){try{camera.stopPreview();}finally{camera.release();camera=null;}}
+            engine.destroy();
+        }
+        void fail(){
+            if(closed)return;
+            dialog.dismiss();stop();
+            Toast.makeText(host,"Scanner unavailable. Use Paste code.",Toast.LENGTH_LONG).show();
+        }
+        public void onSurfaceTextureAvailable(android.graphics.SurfaceTexture surface,int width,int height){
+            try{
+                camera=android.hardware.Camera.open();
+                android.hardware.Camera.Parameters p=camera.getParameters();
+                android.hardware.Camera.Size best=null;
+                for(android.hardware.Camera.Size s:p.getSupportedPreviewSizes())
+                    if(best==null||Math.abs(s.width-800)<Math.abs(best.width-800))best=s;
+                p.setPreviewSize(best.width,best.height);
+                p.setPreviewFormat(17);
+                if(p.getSupportedFocusModes().contains("continuous-picture"))p.setFocusMode("continuous-picture");
+                camera.setParameters(p);
+                camera.setDisplayOrientation((450-90*host.getWindowManager().getDefaultDisplay().getRotation())%360);
+                camera.setPreviewTexture(surface);camera.startPreview();next();
+            }catch(Exception ex){fail();}
+        }
+        void next(){
+            if(closed||!ready||camera==null)return;
+            if(!preview.hasWindowFocus()){preview.postDelayed(()->next(),250);return;}
+            camera.setOneShotPreviewCallback((bytes,cam)->{
+                if(closed||cam!=camera)return;
+                if(bytes==null){fail();return;}
+                android.hardware.Camera.Size size=cam.getParameters().getPreviewSize();
+                String y=android.util.Base64.encodeToString(bytes,0,size.width*size.height,2);
+                String js="(function(){var a=atob('"+y+"'),b=new Uint8ClampedArray(a.length*4);for(var i=0;i<a.length;i++){b[4*i]=b[4*i+1]=b[4*i+2]=a.charCodeAt(i);b[4*i+3]=255}var q=jsQR(b,"+size.width+","+size.height+",{inversionAttempts:'dontInvert'});return q?q.data:''})()";
+                engine.evaluateJavascript(js,result->{
+                    if(closed)return;
+                    if(result!=null&&result.matches("\"ourspace-link:v2:[a-f0-9]{32}:[a-f0-9]{64}:[0-9]{13}:[0-9]{6}\"")){
+                        dialog.dismiss();stop();onScanned(result.substring(1,result.length()-1));
+                    }else preview.postDelayed(()->next(),160);
+                });
+            });
+        }
+        public boolean onSurfaceTextureDestroyed(android.graphics.SurfaceTexture s){stop();dialog.dismiss();return true;}
+        public void onSurfaceTextureSizeChanged(android.graphics.SurfaceTexture s,int w,int h){}
+        public void onSurfaceTextureUpdated(android.graphics.SurfaceTexture s){}
+    }
+    private static String decoder(){
+        throw new IllegalStateException("Bundle jsQR at build time");
     }
     public void enterCode() {
         android.widget.EditText input=new android.widget.EditText(host);

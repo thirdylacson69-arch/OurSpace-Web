@@ -6,7 +6,7 @@ Current candidate: the v2 opaque-session protocol. The original v1 Node server a
 - `pairing-adapter.mjs`: proposed adapter to the existing Cloudflare media Worker. The Firebase service-account credential and short-lived Firebase ID token remain server-side. Do not add them to GitHub or send them to browsers.
 - `opaque-client.mjs`, `opaque-database.mjs`, `qr-render.mjs`: browser challenge/QR rendering, IndexedDB persistence and Firebase-like REST interface.
 - `LinkedDevices.java`: authenticated Android approval, device management and manual link-code fallback.
-- `patch-sketchware.py`: opt-in source patch verified against the 5.6.205 source structure, without overwriting the original or changing other SWB entries. It requires a verified backend. Native QR scanner integration is not included.
+- `patch-sketchware.py`: opt-in source patch verified against the 5.6.205 source structure, without overwriting the original or changing other SWB entries. It requires a verified backend. The Android camera scanner uses a network-blocked WebView with a bundled jsQR decoder (cozmo/jsQR, blob 99ea9df26907009e5553233ffe03c529c1521739, Apache 2.0, see LICENSE). Use --scanner-test for a camera-only test build that cannot approve or revoke sessions. Run node integration/qr-roundtrip.mjs to check web payload decoding. Actual device testing is pending.
 - `node integration/pairing-test.mjs`: mocked security tests. These do not prove production Firebase permissions.
 
 ## Activation checklist
