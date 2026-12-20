@@ -1,7 +1,14 @@
 // Append to existing media Worker as a narrow /pair/ handler.
 // Imports and the route hook are added at deployment; existing routes remain untouched.
 const pairTokens=new Map();
+const pairFlights=new Map();
 async function pairUserToken(env,uid){
+ if(pairFlights.has(uid))return pairFlights.get(uid);
+ const flight=mintPairToken(env,uid);
+ pairFlights.set(uid,flight);
+ try{return await flight}finally{pairFlights.delete(uid)}
+}
+async function mintPairToken(env,uid){
  const cached=pairTokens.get(uid);if(cached?.expires>Date.now())return cached.token;
  const sa=JSON.parse(env.FIREBASE_SERVICE_ACCOUNT);
  if(sa.project_id!==env.FIREBASE_PROJECT_ID||!env.FIREBASE_WEB_API_KEY)throw Error('Configuration unavailable');
@@ -13,10 +20,17 @@ async function pairUserToken(env,uid){
  const key=await crypto.subtle.importKey('pkcs8',Uint8Array.from(atob(pem),c=>c.charCodeAt(0)),{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['sign']);
  const sig=new Uint8Array(await crypto.subtle.sign('RSASSA-PKCS1-v1_5',key,new TextEncoder().encode(unsigned)));
  const signed=unsigned+'.'+btoa(String.fromCharCode(...sig)).replace(/=/g,'').replace(/\+/g,'-').replace(/\//g,'_');
- const response=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key='+encodeURIComponent(env.FIREBASE_WEB_API_KEY),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:signed,returnSecureToken:true}),redirect:'error'});
- if(!response.ok)throw Error('Firebase authentication unavailable');
+ const response=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key='+encodeURIComponent(env.FIREBASE_WEB_API_KEY.trim()),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:signed,returnSecureToken:true}),redirect:'manual'});
+ if(!response.ok){
+  const reason=(await response.json().catch(()=>null))?.error?.message||'';
+  const tag=['API_KEY_INVALID','INVALID_CUSTOM_TOKEN','CREDENTIAL_MISMATCH','CONFIGURATION_NOT_FOUND','OPERATION_NOT_ALLOWED','TOO_MANY_ATTEMPTS_TRY_LATER','API key not valid','Requests from','PROJECT_NUMBER_MISMATCH','INVALID_IDP_RESPONSE'].find(x=>reason.startsWith(x));
+  console.warn('pair-auth '+response.status+' '+(tag||'provider rejected'));
+  throw Error('Firebase authentication unavailable');
+ }
  const value=await response.json();
- if(!value.idToken||value.localId!==uid)throw Error('Unexpected identity');
+ if(!value.idToken||(value.localId!==undefined&&value.localId!==uid))throw Error('Unexpected identity');
+ const verified=await authenticate({headers:new Headers({Authorization:'Bearer '+value.idToken})},env);
+ if(verified!==uid)throw Error('Unexpected identity');
  pairTokens.set(uid,{token:value.idToken,expires:Date.now()+Math.min(3300,Number(value.expiresIn)-60)*1000});
  return value.idToken;
 }
@@ -39,7 +53,7 @@ const pairDispatch=pairingHandler({
   const url=new URL(databaseRoot(env)+'/'+path+'.json');
   url.searchParams.set('auth',await pairUserToken(env,uid));
   if(limit!==undefined){url.searchParams.set('orderBy','"$key"');url.searchParams.set('limitToLast',String(limit))}
-  const response=await fetch(url,{method,redirect:'error',headers:{'Content-Type':'application/json',...(method==='GET'&&limit===undefined?{'X-Firebase-ETag':'true'}:{}),...(etag?{'If-Match':etag}:{})},...(method!=='GET'?{body:JSON.stringify(value)}:{})});
+  const response=await fetch(url,{method,redirect:'manual',headers:{'Content-Type':'application/json',...(method==='GET'&&limit===undefined?{'X-Firebase-ETag':'true'}:{}),...(etag?{'If-Match':etag}:{})},...(method!=='GET'?{body:JSON.stringify(value)}:{})});
   if(!response.ok&&response.status!==412)return {ok:false,status:response.status};
   return {ok:response.ok,status:response.status,etag:response.headers.get('ETag'),value:await response.json()};
  }
@@ -88,7 +102,7 @@ async function linkedProxy(env,uid,path,b,req){
   if(b.action==='stop')headers.set('Prefer','return=minimal');
  }else return error(404);
  headers.set('Authorization','Bearer '+await pairUserToken(env,uid));
- const r=await fetch(remote,{method,headers,body,redirect:'error'});
+ const r=await fetch(remote,{method,headers,body,redirect:'manual'});
  if(!r.ok)return error(403);
  return new Response(r.body,{status:r.status,headers:{...cors,'Content-Type':r.headers.get('Content-Type')||'application/octet-stream','X-Content-Type-Options':'nosniff'}});
 }
