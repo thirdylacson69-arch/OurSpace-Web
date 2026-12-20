@@ -1,9 +1,9 @@
-import {access} from './local.js?v=207';
-import {challenge,request,waitForApproval,storedSession} from './integration/opaque-client.mjs?v=207';
-import {database} from './integration/opaque-database.mjs?v=207';
-import {qrCanvas} from './integration/qr-render.mjs?v=207';
-import {linked,connect} from './online.js?v=207';
-import {filePacket} from './media.js?v=207';
+import {access} from './local.js?v=208';
+import {challenge,request,waitForApproval,storedSession} from './integration/opaque-client.mjs?v=208';
+import {database} from './integration/opaque-database.mjs?v=208';
+import {qrCanvas} from './integration/qr-render.mjs?v=208';
+import {linked,connect} from './online.js?v=208';
+import {filePacket} from './media.js?v=208';
 const $=id=>document.getElementById(id);
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
 const notice=t=>($('signin').hidden?$('notice'):$('loginError')).textContent=t;
@@ -161,20 +161,44 @@ let pending,restoring=true;
 function cancelQR(){pending?.abort();pending=null}
 $('sheet').addEventListener('close',()=>{if(!cloud&&!$('signin').hidden&&!pending)guard(login)()});
 async function login(){
- if(restoring){notice('Checking this browser…');return}
+ if(restoring||cloud||$('signin').hidden)return;
  cancelQR();
  const ctl=pending=new AbortController(),pair=await challenge();
  if(ctl.signal.aborted)return;
- const canvas=el('canvas'),info=el('p'),digits=el('strong',pair.code);
+ const frame=el('div',null,'qrFrame'),canvas=el('canvas'),box=$('qrbox');
  qrCanvas(pair.payload,canvas);
- $('qrbox').replaceChildren(canvas,digits,info,btn('New QR code',login));
- const tick=()=>info.textContent='Expires in '+Math.max(0,Math.ceil((pair.expires-Date.now())/1000))+'s';
- tick();const timer=setInterval(tick,1000);ctl.signal.addEventListener('abort',()=>clearInterval(timer),{once:true});
- try{
-  const session=await waitForApproval(endpoint,pair,ctl.signal);
-  if(!ctl.signal.aborted&&!$('signin').hidden&&canvas.isConnected)await enterLinked(session);
- }catch(e){if(!ctl.signal.aborted){canvas.hidden=true;digits.textContent='';info.textContent=e.message}}
- finally{clearInterval(timer)}
+ frame.append(canvas,el('strong',pair.code));
+ const old=box.lastElementChild;
+ box.replaceChildren(frame);
+ if(old?.classList.contains('qrFrame')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&frame.animate){
+  old.setAttribute('aria-hidden','true');
+  box.prepend(old);
+  const opts={duration:330,easing:'cubic-bezier(.22,.8,.28,1)'};
+  old.animate([{transform:'translateX(0)'},{transform:'translateX(-100%)'}],opts).onfinish=()=>old.remove();
+  frame.animate([{transform:'translateX(100%)'},{transform:'translateX(0)'}],opts);
+ }
+ notice('');
+ const renew=()=>{if(!ctl.signal.aborted)guard(login)()};
+ const timer=setTimeout(renew,Math.max(0,pair.expires-Date.now()));
+ ctl.signal.addEventListener('abort',()=>clearTimeout(timer),{once:true});
+ while(!ctl.signal.aborted){
+  let session;
+  try{
+   session=await waitForApproval(endpoint,pair,ctl.signal);
+  }catch(e){
+   if(ctl.signal.aborted)return;
+   if(Date.now()>=pair.expires){renew();return}
+   notice('Connection interrupted. Retrying…');
+   await new Promise(resolve=>setTimeout(resolve,5000));
+   if(!ctl.signal.aborted)notice('');
+   continue;
+  }
+  if(ctl.signal.aborted||$('signin').hidden||!canvas.isConnected)return;
+  clearTimeout(timer);
+  try{await enterLinked(session)}
+  catch(e){if(!ctl.signal.aborted){notice('Unable to sign in. Retrying…');setTimeout(renew,5000)}}
+  return;
+ }
 }
 async function enterLinked({token,uid,peer}){
  if(!uid||!peer||uid===peer)throw Error('Account verification failed.');
@@ -232,7 +256,7 @@ $('menu').onclick=()=>{
   panel('OurSpace',el('strong','Appearance'),modes,cloud?btn('Profiles',profiles):btn('Local files',album),...(cloud?[btn('Load older messages',()=>{close();cloud.older()}),btn('Partner location',locationPanel)]:[]),cloud?btn('Sign out',async()=>{await cloud.logout();close();switchMode(null);await startLogin()}):btn('Connect OurSpace',()=>{close();return startLogin()}),el('small',cloud?'Sign out before leaving a shared device. Online messages are separate from local messages.':'Local messages and attachments are visible to anyone using this browser profile.'));
 };
 for(const id of ['audio','video'])$(id).onclick=guard(()=>cloud.start(id==='video'));
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=207',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=208',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
 const chat=document.querySelector('main');
 function route(hash){history.replaceState(null,'','#'+hash)}
 function showChat(){
@@ -245,7 +269,7 @@ async function startLogin(){
  await login()
 }
 $('email').onclick=()=>{cancelQR();$('qrbox').replaceChildren();emailLogin()};
-$('offline').onclick=guard(async()=>{if(restoring)return;await local(true);showChat();render(true)});
+
 $('appearance').onclick=()=>{theme(document.documentElement.dataset.mode==='Light'?'Dark':'Light');syncIcon()};
 function syncIcon(){$('appearance').textContent=document.documentElement.dataset.mode==='Light'?'☾':'☀'}
 $('tools').onclick=()=>{$('toolsbar').hidden=!$('toolsbar').hidden;$('tools').setAttribute('aria-expanded',String(!$('toolsbar').hidden))};
@@ -261,7 +285,7 @@ $('together').onclick=()=>{
  const date=el('input');date.type='date';date.max=today();date.value=localStorage.getItem(dateKey())||'';
  panel('Days together',el('small','Saved on this browser for this account.'),date,btn('Save',()=>{if(!date.reportValidity())return;localStorage.setItem(dateKey(),date.value);counter();close()},'go'))
 };
-guard(async()=>{syncIcon();$('email').disabled=$('offline').disabled=true;await restore();$('email').disabled=$('offline').disabled=false;if(!cloud)await startLogin()})();
+guard(async()=>{syncIcon();$('email').disabled=true;await restore();$('email').disabled=false;if(!cloud)await startLogin()})();
 function profiles(){
   const [me,peer]=cloud.profiles();
   const name=el('input'),bio=el('textarea');

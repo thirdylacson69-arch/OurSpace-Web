@@ -54,10 +54,11 @@ audio{max-width:100%}article p{margin:0}
 #card li:before{content:counter(n);counter-increment:n;position:absolute;left:0;text-align:center;background:#9772ec21;color:var(--bloom);border-radius:50%;width:22px;line-height:22px;font-weight:700}
 #card button{background:none;color:var(--bloom);display:block;margin:auto}
 #card button:hover{background:#9772ec12}
-#card #offline{color:inherit;opacity:.75;font-size:13px}
+
 #qrbox canvas{width:min(100%,238px);height:auto;border-radius:16px;display:block;margin:auto;background:white;image-rendering:pixelated}
 #qrbox strong{display:block;font-size:20px;letter-spacing:5px;margin:8px auto 0}
-#qrbox p,#qrbox button{display:inline-block;font-size:12px;min-height:0;padding:4px 6px}
+#qrbox{display:grid;overflow:hidden;isolation:isolate}
+.qrFrame{grid-area:1/1;min-width:0;background:var(--paper)}
 #loginError{color:var(--rose)}
 @media(max-width:530px){#signin{padding-top:70px}}
 main{position:relative;isolation:isolate;max-width:900px;background:linear-gradient(var(--scrim),var(--scrim)),linear-gradient(63deg,transparent 25%,#57492038 26% 28%,transparent 29% 42%,#57492026 43% 46%,transparent 47%),linear-gradient(155deg,#808753,#adab6f 46%,#ffe39f 72%,#d99567)}
