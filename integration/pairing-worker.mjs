@@ -27,7 +27,7 @@ export function pairingHandler({admin,phone,asUser,allowed,now=Date.now}){
    if(['/pair/approve','/pair/devices','/pair/revoke'].includes(path)){
     const uid=await phone(request,env);if(!allowed(uid))return error(401);
     if(path==='/pair/approve'){
-     if(!validId(b.id)||!validHash(b.hash)||!/^\d{6}$/.test(b.code)||!Number.isSafeInteger(b.expires)||b.expires<=now()||b.expires>now()+120000)return error();
+     if(!validId(b.id)||b.id==="0".repeat(32)||!validHash(b.hash)||!/^\d{6}$/.test(b.code)||!Number.isSafeInteger(b.expires)||b.expires<=now()||b.expires>now()+120000)return error();
      const old=await admin(env,'GET',record(b.id));if(typeof old.etag!=='string'||!old.etag)return error(503);if(old.value!==null)return error(409);
      const value={uid,hash:b.hash,code:b.code,expires:b.expires,state:'approved',createdAt:now(),label:'OurSpace Web'};
      if(!(await admin(env,'PUT',record(b.id),value,old.etag)).ok)return error(409);

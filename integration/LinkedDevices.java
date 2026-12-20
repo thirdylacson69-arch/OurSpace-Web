@@ -66,6 +66,7 @@ public final class LinkedDevices {
         }
         FirebaseUser user=FirebaseAuth.getInstance().getCurrentUser();
         if(user==null)return;
+        if(fields[2].equals("00000000000000000000000000000000")){Toast.makeText(host,"Scanner test only. No device linked.",1).show();return;}
         final String owner=user.getUid(),code=fields[5];
         ui(()->new AlertDialog.Builder(host).setTitle("Link OurSpace Web")
             .setMessage("Confirm the code on your browser: "+code+". Approving grants this browser access to your account. Only approve your own device.")
