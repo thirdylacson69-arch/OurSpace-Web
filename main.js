@@ -1,9 +1,9 @@
-import {access} from './local.js?v=209';
-import {challenge,request,waitForApproval,storedSession} from './integration/opaque-client.mjs?v=209';
-import {database} from './integration/opaque-database.mjs?v=209';
-import {qrCanvas} from './integration/qr-render.mjs?v=209';
-import {linked} from './online.js?v=209';
-import {filePacket} from './media.js?v=209';
+import {access} from './local.js?v=210';
+import {challenge,request,waitForApproval,storedSession} from './integration/opaque-client.mjs?v=210';
+import {database} from './integration/opaque-database.mjs?v=210';
+import {qrCanvas} from './integration/qr-render.mjs?v=210';
+import {linked} from './online.js?v=210';
+import {filePacket} from './media.js?v=210';
 const $=id=>document.getElementById(id);
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
 const notice=t=>($('signin').hidden?$('notice'):$('loginError')).textContent=t;
@@ -246,7 +246,24 @@ function emailLogin(){
  msg.setAttribute('role','status');
  const controller=new AbortController();
  $('sheet').addEventListener('close',()=>{controller.abort();password.value=code.value=''}, {once:true});
- let challengeId='',busy=false;
+ let challengeId='',busy=false,available=false;
+ async function checkService(){
+   if(busy)return;
+   busy=true;
+   const again=btn('Try again',checkService);
+   msg.textContent='Checking email sign-in…';
+   panel('Sign in with email',msg,qr);
+   try{
+    const status=await api('ready',{});
+    if(controller.signal.aborted||!$('sheet').open)return;
+    if(status.ready!==true)throw Error('Email verification is not enabled yet.');
+    available=true;start();
+   }catch(e){
+    if(controller.signal.aborted||!$('sheet').open)return;
+    msg.textContent=e instanceof TypeError?'Check your connection and try again.':'Email verification is unavailable. No password was sent. Open OurSpace Web on a computer and scan its QR code from Settings → Devices → Add Device on your phone.';
+    panel('Sign in with email',msg,qr,again);
+   }finally{busy=false}
+ }
  const submit=btn('Send verification code',go,'go');
  const qr=btn('Back to QR code',close);
  const retry=btn('Request another code',()=>{if(!busy)start()});
@@ -264,7 +281,9 @@ function emailLogin(){
   return res.json()
  }
  async function go(){
-  if(busy||!(challengeId?code.reportValidity():email.reportValidity()&&password.reportValidity()))return;
+  if(busy||!available||controller.signal.aborted)return;
+  msg.textContent='';
+  if(!(challengeId?code.reportValidity():email.reportValidity()&&password.reportValidity()))return;
   busy=submit.disabled=retry.disabled=email.disabled=password.disabled=code.disabled=true;
   msg.textContent=challengeId?'Checking code…':'Checking email sign-in…';
   try{
@@ -275,7 +294,7 @@ function emailLogin(){
     const result=await api('start',{email:email.value.trim(),password:password.value});
     if(controller.signal.aborted||!$('sheet').open)return;
     if(!result.challenge)throw Error('No code sent. Please try again.');
-    challengeId=result.challenge;
+    password.value='';challengeId=result.challenge;
     submit.textContent='Verify and sign in';
     panel('Verify your email',el('p','Enter the six digits sent to '+email.value.trim()+'. The code expires in 5 minutes.'),code,submit,msg,retry,qr);
     msg.textContent='';
@@ -285,20 +304,20 @@ function emailLogin(){
    }
   }catch(e){if(!controller.signal.aborted)msg.textContent=e instanceof TypeError?'Check your connection and try again.':e.message}
   finally{
-   password.value='';code.value='';
+   code.value='';
    busy=submit.disabled=retry.disabled=email.disabled=password.disabled=code.disabled=false;
    if(challengeId&&code.isConnected)code.focus();
   }
  }
  for(const f of [email,password,code])f.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();go()}};
- start();
+ checkService();
 }
 $('menu').onclick=()=>{
   const modes=el('div',null,'row');for(const t of ['Light','Dark','OLED'])modes.append(btn(t,()=>theme(t)));
   panel('OurSpace',el('strong','Appearance'),modes,cloud?btn('Profiles',profiles):btn('Local files',album),...(cloud?[btn('Load older messages',()=>{close();cloud.older()}),btn('Partner location',locationPanel)]:[]),cloud?btn('Sign out',async()=>{await cloud.logout();close();switchMode(null);await startLogin()}):btn('Connect OurSpace',()=>{close();return startLogin()}),el('small',cloud?'Sign out before leaving a shared device. Online messages are separate from local messages.':'Local messages and attachments are visible to anyone using this browser profile.'));
 };
 for(const id of ['audio','video'])$(id).onclick=guard(()=>cloud.start(id==='video'));
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=209',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=210',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
 const chat=document.querySelector('main');
 function route(hash){history.replaceState(null,'','#'+hash)}
 function showChat(){
