@@ -4,7 +4,7 @@ function sessionId(){
   return t.slice(0,8)+'-'+t.slice(8)+'-7'+crypto.randomUUID().slice(15);
 }
 export function calls({D,ref,uid,peer,watch,notice,relay}){
-  const path=ref('calls'),modal=$('call');
+  const path=ref('calls/current'),modal=$('call');
   let active=null,latest=null,queue=Promise.resolve(),disposed=false;
   function stop(){
     const s=active;active=null;
@@ -67,7 +67,7 @@ export function calls({D,ref,uid,peer,watch,notice,relay}){
     };
     pc.onicecandidate=e=>{
       if(!e.candidate||active!==s)return;
-      const key=D.push(ref('calls/candidates/'+uid)).key;
+      const key=D.push(ref('calls/current/candidates/'+uid)).key;
       D.runTransaction(path,v=>{
         if(v?.sessionId!==s.id||!['ringing','accepted'].includes(v.state))return;
         v.candidates??={};v.candidates[uid]??={};v.candidates[uid][key]=JSON.stringify(e.candidate);return v;
@@ -108,7 +108,7 @@ export function calls({D,ref,uid,peer,watch,notice,relay}){
   function enqueue(s,v){queue=queue.then(()=>sync(s,v)).catch(()=>fail(s))}
   function listen(){
     if(!peer||peer===uid)return;
-    watch('calls',v=>{
+    watch('calls/current',v=>{
       latest=v;
       if(active?.claimed&&(active.id!==v?.sessionId||!['ringing','accepted'].includes(v?.state)||(active.incoming&&!active.answering&&v.state==='accepted')))stop();
       if(!active&&v?.state==='ringing'&&v.caller===peer&&v.callee===uid&&v.offer&&Date.now()-v.createdAt<60000)open(v.sessionId,true,v.kind==='video');

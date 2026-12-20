@@ -10,6 +10,8 @@ const error=(status=400)=>json({error:status===401?'Session unavailable. Link ag
 const record=id=>'webPairSessions/'+id;
 const active=(row,now)=>row?.state==='active'&&row.expires>now;
 const safePath=p=>typeof p==='string'&&p.length<=600&&/^(messages|lockedMessages|messageEdits|lockedMessageEdits|messageTombstones|pinnedMessages|lockedPinnedMessages|lockedChatPins|coupleProfiles|typing|calls)(\/[A-Za-z0-9_-]{1,128})*$/.test(p);
+// Clients cached before the current-call fix still request the parent.
+const userPath=p=>p==='calls'?'calls/current':p;
 const scopePath=(p,uid)=>safePath(p)&&(!p.startsWith('lockedChatPins')||p==='lockedChatPins/'+uid);
 // The database adapter is required to use a Firebase ID token for the same UID,
 // NOT the administrative OAuth token. Firebase rules remain authoritative.
@@ -79,7 +81,8 @@ export function pairingHandler({admin,phone,asUser,allowed,peer=()=>null,proxy,n
     }
     const results=[];
     for(let i=0;i<b.reads.length;i+=4)results.push(...await Promise.all(b.reads.slice(i,i+4).map(async q=>{
-      const out=await asUser(env,row.uid,'GET',q.path,undefined,undefined,q.limit);
+      const out=await asUser(env,row.uid,'GET',userPath(q.path),undefined,undefined,q.limit);
+      if(!out.ok)console.warn('pair-read '+q.path.split('/')[0]+' '+out.status);
       return out.ok?{value:out.value}:{denied:true};
     })));
     return json({results});
@@ -90,7 +93,7 @@ export function pairingHandler({admin,phone,asUser,allowed,peer=()=>null,proxy,n
     if(method==='PATCH'&&(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!scopePath(p?p+'/'+k:k,row.uid))))return error();
     if(limit!==undefined&&(method!=='GET'||!Number.isInteger(limit)||limit<1||limit>1000))return error();
     if(etag!==undefined&&(method!=='PUT'||typeof etag!=='string'||etag.length>200||/[\r\n]/.test(etag)))return error();
-    const out=await asUser(env,row.uid,method,p,value,etag,limit);
+    const out=await asUser(env,row.uid,method,userPath(p),value,etag,limit);
     if(out.status===412)return json({conflict:true,value:out.value,etag:out.etag});
     if(!out.ok)return error(403);
     return json({value:out.value,etag:out.etag});
