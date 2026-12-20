@@ -3,20 +3,6 @@ import {relay} from './relay.js?v=206b';
 import {calls} from './rtc.js?v=206b';
 import {verifyPin,createPin} from './pin.js?v=206b';
 import {worker,BASE,ARCHIVE,uploadFile,downloadFile,filePacket} from './media.js?v=206b';
-const sdk='https://www.gstatic.com/firebasejs/11.10.0/firebase-';
-export async function connect([key,email,password,partner],notice){
- const peer=partner.trim();
- if(!key.trim()||!email.trim()||!password)throw Error('Enter your Web API key, email and password.');
- if(peer&&!/^[a-zA-Z0-9_-]{1,128}$/.test(peer))throw Error('Check your partner UID.');
- const [A,F,D]=await Promise.all(['app','auth','database'].map(name=>import(sdk+name+'.js')));
- const app=A.initializeApp({apiKey:key.trim(),projectId:'ourspace-a6007',databaseURL:'https://ourspace-a6007-default-rtdb.asia-southeast1.firebasedatabase.app'},crypto.randomUUID());
- const auth=F.initializeAuth(app,{persistence:F.inMemoryPersistence});
- let uid;
- try{uid=(await F.signInWithEmailAndPassword(auth,email.trim(),password)).user.uid}
- catch{await A.deleteApp(app);throw Error('Sign-in failed. Check your details, network and Web API key.')}
- const db=D.getDatabase(app),ref=p=>D.ref(db,p),done=async()=>{await F.signOut(auth);await A.deleteApp(app)};
- return build({D,ref,auth,uid,peer,notice,done,db});
-}
 export function linked({D,ref,auth,uid,peer,notice,done}){
  return build({D,ref,auth,uid,peer,notice,done});
 }

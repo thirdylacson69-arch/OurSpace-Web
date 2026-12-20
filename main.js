@@ -1,9 +1,9 @@
-import {access} from './local.js?v=208';
-import {challenge,request,waitForApproval,storedSession} from './integration/opaque-client.mjs?v=208';
-import {database} from './integration/opaque-database.mjs?v=208';
-import {qrCanvas} from './integration/qr-render.mjs?v=208';
-import {linked,connect} from './online.js?v=208';
-import {filePacket} from './media.js?v=208';
+import {access} from './local.js?v=209';
+import {challenge,request,waitForApproval,storedSession} from './integration/opaque-client.mjs?v=209';
+import {database} from './integration/opaque-database.mjs?v=209';
+import {qrCanvas} from './integration/qr-render.mjs?v=209';
+import {linked} from './online.js?v=209';
+import {filePacket} from './media.js?v=209';
 const $=id=>document.getElementById(id);
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
 const notice=t=>($('signin').hidden?$('notice'):$('loginError')).textContent=t;
@@ -238,25 +238,67 @@ async function restore(){
 }
 
 function emailLogin(){
-  const fields=['Firebase Web API key','Email','Password','Partner UID (optional for calls)'].map((name,i)=>{
-    const input=el('input');input.placeholder=name;input.type=['password','email','password','text'][i];input.autocomplete=['off','username','current-password','off'][i];return input;
-  });
-  const submit=btn('Sign in',async()=>{
-    submit.disabled=true;submit.textContent='Connecting…';
-    try{
-      const session=await connect(fields.map(x=>x.value),notice);
-      close();switchMode(session);
-      session.listen(data=>{if(cloud===session){rows=data;render()}});
-    }finally{submit.disabled=false;submit.textContent='Sign in'}
-  },'go');
-  panel('OurSpace online',el('p','Sign-in and chat use Google Firebase. Calls connect to your partner and use Google STUN. Local drafts stay on this device. Signing in clears the current draft.'),...fields,submit);
+ const email=el('input'),password=el('input'),code=el('input'),msg=el('small');
+ email.type='email';email.autocomplete='username';email.placeholder='Email';
+ password.type='password';password.autocomplete='current-password';password.placeholder='Password';
+ code.inputMode='numeric';code.autocomplete='one-time-code';code.placeholder='6-digit code';code.maxLength=6;code.pattern='[0-9]{6}';
+ for(const field of [email,password,code]){field.required=true;field.setAttribute('aria-label',field.placeholder)}
+ msg.setAttribute('role','status');
+ const controller=new AbortController();
+ $('sheet').addEventListener('close',()=>{controller.abort();password.value=code.value=''}, {once:true});
+ let challengeId='',busy=false;
+ const submit=btn('Send verification code',go,'go');
+ const qr=btn('Back to QR code',close);
+ const retry=btn('Request another code',()=>{if(!busy)start()});
+ function start(){
+   challengeId='';code.value='';password.value='';msg.textContent='';
+   submit.textContent='Send verification code';
+   panel('Sign in with email',email,password,submit,msg,qr);
+ }
+ async function api(action,body){
+  const res=await fetch(endpoint+'/pair/email/'+action,{method:'POST',redirect:'error',cache:'no-store',
+    signal:controller.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  if(!res.ok)throw Error(res.status===429?'Too many attempts. Wait before trying again.':
+   action==='ready'||res.status>=500?'Email sign-in is unavailable. Use the QR code.':
+   action==='verify'?'Code incorrect or expired. Try again or request a new code.':'Check your email and password.');
+  return res.json()
+ }
+ async function go(){
+  if(busy||!(challengeId?code.reportValidity():email.reportValidity()&&password.reportValidity()))return;
+  busy=submit.disabled=retry.disabled=email.disabled=password.disabled=code.disabled=true;
+  msg.textContent=challengeId?'Checking code…':'Checking email sign-in…';
+  try{
+   if(!challengeId){
+    const ready=await api('ready',{});
+    if(ready.ready!==true)throw Error('Use QR sign-in while email is unavailable.');
+    msg.textContent='Sending verification code…';
+    const result=await api('start',{email:email.value.trim(),password:password.value});
+    if(controller.signal.aborted||!$('sheet').open)return;
+    if(!result.challenge)throw Error('No code sent. Please try again.');
+    challengeId=result.challenge;
+    submit.textContent='Verify and sign in';
+    panel('Verify your email',el('p','Enter the six digits sent to '+email.value.trim()+'. The code expires in 5 minutes.'),code,submit,msg,retry,qr);
+    msg.textContent='';
+   }else{
+    const session=await api('verify',{challenge:challengeId,code:code.value.trim()});
+    if(!controller.signal.aborted&&$('sheet').open)await enterLinked(session);
+   }
+  }catch(e){if(!controller.signal.aborted)msg.textContent=e instanceof TypeError?'Check your connection and try again.':e.message}
+  finally{
+   password.value='';code.value='';
+   busy=submit.disabled=retry.disabled=email.disabled=password.disabled=code.disabled=false;
+   if(challengeId&&code.isConnected)code.focus();
+  }
+ }
+ for(const f of [email,password,code])f.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();go()}};
+ start();
 }
 $('menu').onclick=()=>{
   const modes=el('div',null,'row');for(const t of ['Light','Dark','OLED'])modes.append(btn(t,()=>theme(t)));
   panel('OurSpace',el('strong','Appearance'),modes,cloud?btn('Profiles',profiles):btn('Local files',album),...(cloud?[btn('Load older messages',()=>{close();cloud.older()}),btn('Partner location',locationPanel)]:[]),cloud?btn('Sign out',async()=>{await cloud.logout();close();switchMode(null);await startLogin()}):btn('Connect OurSpace',()=>{close();return startLogin()}),el('small',cloud?'Sign out before leaving a shared device. Online messages are separate from local messages.':'Local messages and attachments are visible to anyone using this browser profile.'));
 };
 for(const id of ['audio','video'])$(id).onclick=guard(()=>cloud.start(id==='video'));
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=208',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=209',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
 const chat=document.querySelector('main');
 function route(hash){history.replaceState(null,'','#'+hash)}
 function showChat(){

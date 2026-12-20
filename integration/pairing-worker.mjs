@@ -30,6 +30,67 @@ function deviceInfo(req,time){
  const device=type==='Android'&&model&&model!=='K'&&/^[\w .+-]{2,45}$/.test(model)?model+' · Android':type;
  return {label,device,area,ip:/^[\da-fA-F:.]{3,45}$/.test(ip)?ip:'',observedAt:time};
 }
+const mailBurst=new Map();
+const randomHex=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),v=>v.toString(16).padStart(2,'0')).join('');
+function sixDigits(){
+ const n=new Uint32Array(1);
+ do{crypto.getRandomValues(n)}while(n[0]>=4294000000);
+ return String(n[0]%1000000).padStart(6,'0');
+}
+async function emailRoute({request,path,env,b,admin,allowed,peer,now}){
+ if(request.headers.get('Origin')!==ORIGIN)return error(403);
+ const addresses=String(env.VERIFIED_EMAILS||'').toLowerCase().split(',').map(x=>x.trim()).filter(Boolean);
+ if(!env.EMAIL?.send||!env.EMAIL_FROM||!env.FIREBASE_WEB_API_KEY||addresses.length<1||addresses.length>2)return error(503);
+ if(path==='/pair/email/ready')return json({ready:true});
+ const ip=request.headers.get('CF-Connecting-IP');
+ if(!ip)return error(403);
+ const clock=now();
+ if(mailBurst.size>=4096)for(const [k,r] of mailBurst)if(r.until<=clock)mailBurst.delete(k);
+ if(!mailBurst.has(ip)&&mailBurst.size>=4096)return error(429);
+ let rate=mailBurst.get(ip);
+ if(!rate||rate.until<=clock){rate={until:clock+60000,count:0};mailBurst.set(ip,rate)}
+ if(++rate.count>12)return error(429);
+ if(path==='/pair/email/start'){
+  const email=typeof b.email==='string'?b.email.trim().toLowerCase():'';
+  if(!email||email.length>254||!addresses.includes(email)||typeof b.password!=='string'||!b.password||b.password.length>4096)return error(401);
+  const res=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key='+encodeURIComponent(env.FIREBASE_WEB_API_KEY.trim()),{
+   method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password:b.password,returnSecureToken:true})
+  });
+  if(!res.ok)return error(res.status===429?429:401);
+  const user=await res.json(),uid=user.localId;
+  if(!uid||!allowed(uid)||user.email?.toLowerCase()!==email||!user.idToken||user.mfaPendingCredential)return error(401);
+  const slot=(await hash('email-otp:'+uid)).slice(0,32),key=record(slot);
+  const old=await admin(env,'GET',key);
+  if(!old.ok||!old.etag)return error(503);
+  if(old.value&&old.value.state!=='mail')return error(409);
+  if(old.value?.sent>clock-60000)return error(429);
+  const fresh=!old.value||clock-old.value.windowStart>=3600000;
+  const sends=fresh?1:old.value.sends+1;
+  if(sends>6)return error(429);
+  const code=sixDigits(),nonce=randomHex(32);
+  const value={uid,state:'mail',expires:clock+300000,sent:clock,windowStart:fresh?clock:old.value.windowStart,sends,tries:0,
+    nonce:await hash(nonce),proof:await hash(nonce+':'+code)};
+  if(!(await admin(env,'PUT',key,value,old.etag)).ok)return error(429);
+  try{
+   await env.EMAIL.send({from:env.EMAIL_FROM,to:email,subject:'OurSpace sign-in code',text:'Your OurSpace sign-in code is '+code+'. It expires in 5 minutes. Never share this code. If you did not request it, change your password.'});
+  }catch{return error(503)}
+  return json({challenge:slot+'.'+nonce});
+ }
+ if(path!=='/pair/email/verify'||typeof b.challenge!=='string'||!/^[a-f0-9]{32}\.[a-f0-9]{64}$/.test(b.challenge)||typeof b.code!=='string'||!/^\d{6}$/.test(b.code))return error();
+ const [slot,nonce]=b.challenge.split('.'),key=record(slot);
+ const old=await admin(env,'GET',key),v=old.value;
+ if(!old.ok||!old.etag||v?.state!=='mail'||!allowed(v.uid)||v.expires<=clock||v.tries>=5||v.nonce!==await hash(nonce))return error(401);
+ const ok=v.proof===await hash(nonce+':'+b.code);
+ const updated={...v,tries:v.tries+1};
+ if(ok||updated.tries>=5){delete updated.proof;delete updated.nonce}
+ if(!(await admin(env,'PUT',key,updated,old.etag)).ok||!ok)return error(401);
+ const id=randomHex(16),secret=randomHex(32),sessionKey=record(id);
+ const empty=await admin(env,'GET',sessionKey);
+ if(!empty.ok||empty.value!==null||!empty.etag)return error(503);
+ const session={uid:v.uid,hash:await hash(secret),state:'active',createdAt:clock,expires:clock+30*86400000,label:'OurSpace Web',info:deviceInfo(request,clock)};
+ if(!(await admin(env,'PUT',sessionKey,session,empty.etag)).ok)return error(503);
+ return json({token:id+'.'+secret,uid:v.uid,peer:peer(v.uid)});
+}
 export function pairingHandler({admin,phone,asUser,allowed,peer=()=>null,proxy,now=Date.now}){
  return async function route(request,env){
   const origin=request.headers.get('Origin'),path=new URL(request.url).pathname;
@@ -42,6 +103,7 @@ export function pairingHandler({admin,phone,asUser,allowed,peer=()=>null,proxy,n
    if(!streaming&&Number(request.headers.get('Content-Length')||0)>262144)return error(413);
    const raw=streaming?'':await request.text();if(raw.length>262144)return error(413);
    const b=JSON.parse(raw||'{}');if(!b||typeof b!=='object'||Array.isArray(b))return error();
+   if(path.startsWith('/pair/email/'))return await emailRoute({request,path,env,b,admin,allowed,peer,now});
    if(['/pair/approve','/pair/devices','/pair/revoke'].includes(path)){
     let uid;try{uid=await phone(request,env)}catch{return error(401)}if(!allowed(uid))return error(401);
     if(path==='/pair/approve'){
