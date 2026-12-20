@@ -15,6 +15,21 @@ const userPath=p=>p==='calls'?'calls/current':p;
 const scopePath=(p,uid)=>safePath(p)&&(!p.startsWith('lockedChatPins')||p==='lockedChatPins/'+uid);
 // The database adapter is required to use a Firebase ID token for the same UID,
 // NOT the administrative OAuth token. Firebase rules remain authoritative.
+function deviceInfo(req,time){
+ const clean=v=>typeof v==='string'?v.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,'').trim().slice(0,72):'';
+ const ua=(req.headers.get('User-Agent')||'').slice(0,1024);
+ const ip=req.headers.get('CF-Connecting-IP')||'';
+ const cf=req.cf||{};
+ const area=[...new Set([cf.city,cf.region,cf.country].map(clean).filter(v=>v&&v!=='XX'&&v!=='T1'))].join(', ');
+ let label='Web browser';
+ for(const [name,rx] of [['Edge',/Edg(?:A|iOS)?\/(\d+)/],['Samsung Internet',/SamsungBrowser\/(\d+)/],['Opera',/OPR\/(\d+)/],['Firefox',/(?:Firefox|FxiOS)\/(\d+)/],['Chrome',/(?:Chrome|CriOS)\/(\d+)/],['Safari',/Version\/(\d+).*Safari/]]){
+  const m=ua.match(rx);if(m){label=name+' '+m[1];break}
+ }
+ const type=/iPhone/.test(ua)?'iPhone':/iPad/.test(ua)?'iPad':/Android/.test(ua)?'Android':/Windows/.test(ua)?'Windows PC':/CrOS/.test(ua)?'Chromebook':/Macintosh/.test(ua)?'Mac':/Linux/.test(ua)?'Linux':'Device unknown';
+ const model=clean(req.headers.get('Sec-CH-UA-Model')?.replace(/"/g,'')||ua.match(/Android [^;)]*;\s*([^;)]+?)(?: Build\/[^;)]*)?[;)]/)?.[1]);
+ const device=type==='Android'&&model&&model!=='K'&&/^[\w .+-]{2,45}$/.test(model)?model+' · Android':type;
+ return {label,device,area,ip:/^[\da-fA-F:.]{3,45}$/.test(ip)?ip:'',observedAt:time};
+}
 export function pairingHandler({admin,phone,asUser,allowed,peer=()=>null,proxy,now=Date.now}){
  return async function route(request,env){
   const origin=request.headers.get('Origin'),path=new URL(request.url).pathname;
@@ -43,13 +58,13 @@ export function pairingHandler({admin,phone,asUser,allowed,peer=()=>null,proxy,n
       const cur=await admin(env,'GET',record(id));
       if(cur.value?.uid===uid&&cur.value.expires<now()-86400000&&cur.etag)await admin(env,'PUT',record(id),null,cur.etag);
      }
-     return json({devices:Object.entries(rows).filter(([,r])=>r.uid===uid&&active(r,now())).map(([id,r])=>({id,label:r.label,createdAt:r.createdAt,expires:r.expires}))});
+     return json({devices:Object.entries(rows).filter(([,r])=>r.uid===uid&&active(r,now())).map(([id,r])=>({id,label:r.info?.label||r.label,device:r.info?.device||"",area:r.info?.area||"",ip:r.info?.ip||"",observedAt:r.info?.observedAt||0,createdAt:r.createdAt,expires:r.expires}))});
     }
     if(!validId(b.id))return error();
     const old=await admin(env,'GET',record(b.id));
     if(old.value?.uid!==uid)return error(404);
     if(typeof old.etag!=='string'||!old.etag)return error(503);
-    if(!(await admin(env,'PUT',record(b.id),{...old.value,state:'revoked',revokedAt:now()},old.etag)).ok)return error(409);
+    if(!(await admin(env,'PUT',record(b.id),{...old.value,info:null,state:'revoked',revokedAt:now()},old.etag)).ok)return error(409);
     return json({ok:true});
    }
    const match=bearer.match(/^Bearer ([a-f0-9]{32})\.([a-f0-9]{64})$/);
@@ -61,16 +76,19 @@ export function pairingHandler({admin,phone,asUser,allowed,peer=()=>null,proxy,n
    if(path==='/pair/consume'){
     if(typeof old.etag!=='string'||!old.etag)return error(503);
     if(row.state==='approved'){
-     const updated={...row,state:'active',expires:now()+30*86400000};
+     const updated={...row,info:deviceInfo(request,now()),state:'active',expires:now()+30*86400000};
      if(!(await admin(env,'PUT',record(id),updated,old.etag)).ok)return error(409);
     }else if(!active(row,now()))return error(401);
     return json({uid:row.uid,peer:peer(row.uid),active:true});
    }
    if(!active(row,now()))return error(401);
+   if(path==='/pair/status'&&!row.info&&old.etag){
+    try{await admin(env,'PUT',record(id),{...row,info:deviceInfo(request,now())},old.etag)}catch{}
+   }
    if(path==='/pair/status')return json({uid:row.uid,peer:peer(row.uid),active:true});
    if(path==='/pair/logout'){
     if(typeof old.etag!=='string'||!old.etag)return error(503);
-    if(!(await admin(env,'PUT',record(id),{...row,state:'revoked',revokedAt:now()},old.etag)).ok)return error(409);
+    if(!(await admin(env,'PUT',record(id),{...row,info:null,state:'revoked',revokedAt:now()},old.etag)).ok)return error(409);
     return json({ok:true});
    }
    if(path==='/pair/batch'){
