@@ -14,7 +14,14 @@ export async function connect([key,email,password,partner],notice){
  let uid;
  try{uid=(await F.signInWithEmailAndPassword(auth,email.trim(),password)).user.uid}
  catch{await A.deleteApp(app);throw Error('Sign-in failed. Check your details, network and Web API key.')}
- const db=D.getDatabase(app),ref=p=>D.ref(db,p),off=[],request=worker(auth);
+ const db=D.getDatabase(app),ref=p=>D.ref(db,p),done=async()=>{await F.signOut(auth);await A.deleteApp(app)};
+ return build({D,ref,auth,uid,peer,notice,done,db});
+}
+export function linked({D,ref,auth,uid,peer,notice,done}){
+ return build({D,ref,auth,uid,peer,notice,done});
+}
+function build({D,ref,auth,uid,peer,notice,done,db}){
+ const off=[],request=worker(auth);
  let profile={},partnerProfile={},typingUntil=0,timeout,channelOff=[],scope='messages',renderRows,rows=[],limit=150,locked=false,attempts=0,retryAt=0;
  const watch=(path,handler,group=off)=>group.push(D.onValue(typeof path==='string'?ref(path):path,s=>handler(s.val()),()=>notice('Access denied. Check Firebase permissions.')));
  const location=tracker(auth,peer);
@@ -81,6 +88,6 @@ export async function connect([key,email,password,partner],notice){
    const result=await response.json();if(!result.ok||!result.deleted)throw Error('Deletion has not been confirmed.');
    if(!result.cleanupComplete)notice('Deleted. Storage cleanup is pending.');
   },
-  async logout(){location.stop();clearTimeout(timeout);channelOff.forEach(stop=>stop());off.forEach(stop=>stop());rtc.stop();D.goOffline(db);await F.signOut(auth);await A.deleteApp(app)}
+  async logout(){location.stop();clearTimeout(timeout);channelOff.forEach(stop=>stop());off.forEach(stop=>stop());rtc.stop();D.goOffline(db);await done()}
  };
 }

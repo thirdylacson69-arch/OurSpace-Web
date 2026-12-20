@@ -35,24 +35,32 @@ export function database(endpoint,token,onRevoked){
  async function poll(){
   timer=null;if(closed||busy)return;busy=true;
   try{
-   // Do not poll while a tab is hidden. Avoid unnecessary database and Worker usage.
    if(globalThis.document?.hidden)return;
-   for(const w of [...watchers]){
-    if(closed)break;
-    try{
-     const value=w.r.path==='.info/connected'?true:(await get(w.r)).val();
-     const encoded=JSON.stringify(value);
-     if(w.last!==encoded&&watchers.has(w)){w.last=encoded;w.fn(snap(value))}
-    }catch(e){if(watchers.has(w))w.err?.(e)}
+   const current=[...watchers], remote=current.filter(w=>w.r.path!=='.info/connected');
+   if(!remote.length)return;
+   const data=await request(endpoint,token,'batch',{reads:remote.map(w=>w.r)},AbortSignal.timeout(20000));
+   if(closed)return;
+   let i=0;
+   for(const w of current){
+    const result=w.r.path==='.info/connected'?{value:true}:data.results[i++];
+    if(!watchers.has(w))continue;
+    if(result.denied){w.err?.();continue}
+    const encoded=JSON.stringify(result.value);
+    if(w.last!==encoded){w.last=encoded;w.fn(snap(result.value))}
    }
-  }finally{busy=false;schedule(globalThis.document?.hidden?20000:5000)}
+  }catch(e){
+   if(e.status===401){close();onRevoked();return}
+   for(const w of watchers)if(w.r.path==='.info/connected'){w.last='false';w.fn(snap(false))}
+  }finally{busy=false;schedule(5000)}
  }
+ function wake(){if(!document.hidden&&!closed){clearTimeout(timer);timer=null;schedule(0)}}
+ globalThis.document?.addEventListener('visibilitychange',wake);
  function onValue(r,fn,err){
   if(closed)return ()=>{};
   const w={r,fn,err,last:undefined};watchers.add(w);schedule(0);
   return ()=>watchers.delete(w);
  }
- function close(){closed=true;clearTimeout(timer);timer=null;watchers.clear()}
+ function close(){closed=true;globalThis.document?.removeEventListener("visibilitychange",wake);clearTimeout(timer);timer=null;watchers.clear()}
  const D={get,set,update,runTransaction,push,onValue,serverTimestamp:()=>({'.sv':'timestamp'}),orderByKey:()=>({}),limitToLast:limit=>({limit}),query:(r,...ops)=>Object.assign({},r,...ops),goOffline:close};
  return {D,ref,close};
 }

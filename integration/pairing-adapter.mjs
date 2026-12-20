@@ -22,6 +22,8 @@ async function pairUserToken(env,uid){
 }
 const pairDispatch=pairingHandler({
  allowed:uid=>USERS.has(uid),
+ peer:uid=>[...USERS].find(x=>x!==uid),
+ proxy:linkedProxy,
  phone:async(request,env)=>{
   const uid=await authenticate(request,env);
   const claims=decodeJson(request.headers.get('Authorization').slice(7).split('.')[1]);
@@ -42,3 +44,51 @@ const pairDispatch=pairingHandler({
   return {ok:response.ok,status:response.status,etag:response.headers.get('ETag'),value:await response.json()};
  }
 });
+
+const pairBuckets=new Map();
+async function linkedEntry(req,env){
+ const url=new URL(req.url);
+ if(url.pathname==='/pair/health')return new Response('OurSpace pairing v2',{headers:{...cors,'Content-Type':'text/plain'}});
+ const ip=req.headers.get('CF-Connecting-IP')||'local',minute=Math.floor(Date.now()/60000);
+ let bucket=pairBuckets.get(ip);
+ if(!bucket||bucket.minute!==minute){
+  if(pairBuckets.size>=2048)pairBuckets.clear();
+  bucket={minute,count:0};pairBuckets.set(ip,bucket);
+ }
+ if(req.method!=='OPTIONS'&&++bucket.count>150)return error(429);
+ return pairDispatch(req,env);
+}
+async function linkedProxy(env,uid,path,b,req){
+ const target=path.slice('/pair'.length);
+ const headers=new Headers();
+ let method='POST',body,remote;
+ if(['/media/file/upload','/media/file/download','/archive/message/delete','/turn'].includes(target)){
+  remote='https://ourspace-web-gateway.thirdylacson69.workers.dev'+target;
+  headers.set('Origin',ORIGIN);
+  if(target==='/turn'){
+   method='GET';if(b.check===true)remote+='?check=1';
+  }else if(target==='/media/file/upload'){
+   if(Number(req.headers.get('Content-Length'))>100000000)return error(413);
+   for(const name of ['X-File-Name','X-File-Sha256'])headers.set(name,req.headers.get(name)||'');
+   headers.set('Content-Type','application/octet-stream');body=req.body;
+  }else{headers.set('Content-Type','application/json');body=JSON.stringify(b)}
+ }else if(target==='/location'){
+  const other=[...USERS].find(x=>x!==uid);
+  const routes={
+   read:['GET','user_live_status?user_id=eq.'+other+'&select=latitude,longitude,battery_pct,is_charging,updated_at,accuracy_m,resolved_address&limit=1'],
+   grant:['POST','location_view_grants?on_conflict=owner_id,viewer_id'],
+   stop:['DELETE','location_view_grants?owner_id=eq.'+uid+'&viewer_id=eq.'+other],
+   sync:['POST','rpc/sync_tracker_points']
+  };
+  if(!Object.hasOwn(routes,b.action))return error();
+  method=routes[b.action][0];remote='https://oqzdrbyguylsbrdglgdj.supabase.co/rest/v1/'+routes[b.action][1];
+  headers.set('apikey',req.headers.get('apikey')||'');headers.set('Content-Type','application/json');
+  if(b.action==='grant'){body=JSON.stringify({owner_id:uid,viewer_id:other});headers.set('Prefer','resolution=ignore-duplicates,return=minimal')}
+  if(b.action==='sync')body=JSON.stringify({p_points:b.points});
+  if(b.action==='stop')headers.set('Prefer','return=minimal');
+ }else return error(404);
+ headers.set('Authorization','Bearer '+await pairUserToken(env,uid));
+ const r=await fetch(remote,{method,headers,body,redirect:'error'});
+ if(!r.ok)return error(403);
+ return new Response(r.body,{status:r.status,headers:{...cors,'Content-Type':r.headers.get('Content-Type')||'application/octet-stream','X-Content-Type-Options':'nosniff'}});
+}

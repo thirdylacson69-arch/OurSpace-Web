@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Create an opt-in test SWB without altering the original backup.
-Run only after the production /pair routes have been verified with real devices.
+Run only after the production /pair routes have been deployed for device testing.
 """
 import base64, hashlib, gzip, copy
 import argparse, json, re, subprocess, zipfile
@@ -10,12 +10,12 @@ p=argparse.ArgumentParser()
 p.add_argument('source', type=Path)
 p.add_argument('output', type=Path)
 p.add_argument('--endpoint',required=True)
-p.add_argument('--backend-verified',action='store_true')
+p.add_argument('--backend-deployed',action='store_true')
 p.add_argument('--dry-run',action='store_true')
 p.add_argument('--scanner-test', action='store_true',help='Offline QR test only, no pairing requests')
 a=p.parse_args()
-if not a.backend_verified and not a.dry_run and not a.scanner_test:
-    p.error('Verify the pairing backend before adding the Android menu.')
+if not a.backend_deployed and not a.dry_run and not a.scanner_test:
+    p.error('Deploy the pairing backend before adding the Android menu.')
 if a.endpoint!='https://ourspace-vm.thirdylacson69.workers.dev':
     p.error('Unexpected pairing host.')
 if a.source.resolve()==a.output.resolve():p.error('Never overwrite the source.')

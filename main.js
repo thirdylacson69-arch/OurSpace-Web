@@ -1,5 +1,8 @@
 import {access} from './local.js';
-import {connect} from './online.js';
+import {challenge,request,waitForApproval,storedSession} from './integration/opaque-client.mjs';
+import {database} from './integration/opaque-database.mjs';
+import {qrCanvas} from './integration/qr-render.mjs';
+import {linked,connect} from './online.js';
 import {filePacket} from './media.js';
 const $=id=>document.getElementById(id);
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
@@ -151,7 +154,67 @@ function switchMode(session){
   $('audio').hidden=$('video').hidden=!cloud;$('more').hidden=false;$('lockchat').hidden=!cloud;$('lockchat').textContent='Locked chat';
   $('status').textContent=cloud?'Firebase · latest 150':'On this device';render(true);
 }
-function login(){
+const endpoint='https://ourspace-vm.thirdylacson69.workers.dev';
+let pending,restoring=true;
+function cancelQR(){pending?.abort();pending=null}
+$('sheet').addEventListener('close',cancelQR);
+async function login(){
+ if(restoring){notice('Checking this browser…');return}
+ cancelQR();
+ const ctl=pending=new AbortController(),pair=await challenge();
+ if(ctl.signal.aborted)return;
+ const canvas=el('canvas'),info=el('p'),digits=el('strong',pair.code);
+ canvas.style.cssText='width:min(100%,285px);height:auto;display:block;margin:auto;image-rendering:pixelated';
+ digits.style.cssText='display:block;text-align:center;font-size:1.65rem;letter-spacing:.2em';
+ qrCanvas(pair.payload,canvas);
+ panel('Link OurSpace Web',el('p','On your signed-in phone, open Settings → Link a device. Scan here and confirm the same digits. Only link a private browser you control.'),canvas,digits,info,
+ btn('New QR code',login),btn('Use email instead',()=>{cancelQR();emailLogin()}));
+ const tick=()=>info.textContent='Expires in '+Math.max(0,Math.ceil((pair.expires-Date.now())/1000))+'s · Stays signed in for up to 30 days.';
+ tick();const timer=setInterval(tick,1000);
+ try{
+  const session=await waitForApproval(endpoint,pair,ctl.signal);
+  if(!ctl.signal.aborted&&$('sheet').open&&canvas.isConnected)await enterLinked(session);
+ }catch(e){if(!ctl.signal.aborted){canvas.hidden=true;canvas.style.display='none';digits.textContent='';info.textContent=e.message}}
+ finally{clearInterval(timer)}
+}
+async function enterLinked({token,uid,peer}){
+ if(!uid||!peer||uid===peer)throw Error('Account verification failed.');
+ await storedSession('set',{token});
+ let session,closed=false;
+ async function finish(remote){
+  if(closed)return;closed=true;
+  try{if(!remote)await request(endpoint,token,'logout',{},AbortSignal.timeout(6000))}
+  catch{notice('Signed out locally. Revoke the browser on your phone too.')}
+  finally{const current=await storedSession('get');if(current?.token===token)await storedSession('clear')}
+ }
+ async function revoked(){
+  if(closed||cloud!==session)return;
+  const clearing=finish(true);
+  switchMode(null);close();await session.logout();await clearing;await local(true);notice('This device was signed out.');
+ }
+ const {D,ref}=database(endpoint,token,revoked);
+ const auth={currentUser:{uid},async link(path,body,headers={}){
+   if(closed)throw Error('Signed out.');
+   const r=await fetch(endpoint+'/pair'+path,{method:'POST',body,headers:{'Content-Type':'application/json',...headers,Authorization:'Bearer '+token},redirect:'error',cache:'no-store'});
+   if(r.status===401)await revoked();
+   if(!r.ok)throw Error('Linked service unavailable ('+r.status+').');
+   return r;
+ }};
+ session=linked({D,ref,auth,uid,peer,notice,done:()=>finish(false)});
+ cancelQR();close();switchMode(session);
+ session.listen(data=>{if(cloud===session){rows=data;render()}});
+}
+async function restore(){
+ try{
+  const saved=await storedSession('get');
+  if(!saved||cloud)return;
+  const account=await request(endpoint,saved.token,'status',{},AbortSignal.timeout(8000));
+  if(account.active&&!cloud)await enterLinked({...account,token:saved.token});
+ }catch(e){if(e.status===401)await storedSession('clear');else notice('Unable to restore session. Reconnect and refresh.')}
+ finally{restoring=false}
+}
+
+function emailLogin(){
   const fields=['Firebase Web API key','Email','Password','Partner UID (optional for calls)'].map((name,i)=>{
     const input=el('input');input.placeholder=name;input.type=['password','email','password','text'][i];input.autocomplete=['off','username','current-password','off'][i];return input;
   });
@@ -167,11 +230,11 @@ function login(){
 }
 $('menu').onclick=()=>{
   const modes=el('div',null,'row');for(const t of ['Light','Dark','OLED'])modes.append(btn(t,()=>theme(t)));
-  panel('OurSpace',el('strong','Appearance'),modes,cloud?btn('Profiles',profiles):btn('Local files',album),...(cloud?[btn('Load older messages',()=>{close();cloud.older()}),btn('Partner location',locationPanel)]:[]),cloud?btn('Sign out',async()=>{await cloud.logout();close();switchMode(null);await local(true)}):btn('Connect OurSpace',login),el('small',cloud?'Signed in for this tab. Online messages are separate from local messages.':'Local messages and attachments are visible to anyone using this browser profile.'));
+  panel('OurSpace',el('strong','Appearance'),modes,cloud?btn('Profiles',profiles):btn('Local files',album),...(cloud?[btn('Load older messages',()=>{close();cloud.older()}),btn('Partner location',locationPanel)]:[]),cloud?btn('Sign out',async()=>{await cloud.logout();close();switchMode(null);await local(true)}):btn('Connect OurSpace',login),el('small',cloud?'Sign out before leaving a shared device. Online messages are separate from local messages.':'Local messages and attachments are visible to anyone using this browser profile.'));
 };
 for(const id of ['audio','video'])$(id).onclick=guard(()=>cloud.start(id==='video'));
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>notice('Offline installation unavailable.'));
-guard(()=>local(true))();
+guard(async()=>{await local(true);await restore()})();
 function profiles(){
   const [me,peer]=cloud.profiles();
   const name=el('input'),bio=el('textarea');

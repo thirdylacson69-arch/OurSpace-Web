@@ -1,7 +1,7 @@
 // Opaque browser sessions: Firebase credentials never leave the Worker.
 // This module is deliberately independent of the existing media Worker entry point.
 const ORIGIN='https://thirdylacson69-arch.github.io';
-const cors={'Access-Control-Allow-Origin':ORIGIN,'Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Allow-Methods':'POST, OPTIONS','Vary':'Origin','Cache-Control':'no-store'};
+const cors={'Access-Control-Allow-Origin':ORIGIN,'Access-Control-Allow-Headers':'Authorization, Content-Type, X-File-Name, X-File-Sha256, Apikey, Prefer','Access-Control-Allow-Methods':'POST, OPTIONS','Vary':'Origin','Cache-Control':'no-store'};
 const validId=v=>typeof v==='string'&&/^[a-f0-9]{32}$/.test(v);
 const validHash=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
 const hash=async v=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v))),x=>x.toString(16).padStart(2,'0')).join('');
@@ -13,7 +13,7 @@ const safePath=p=>typeof p==='string'&&p.length<=600&&/^(messages|lockedMessages
 const scopePath=(p,uid)=>safePath(p)&&(!p.startsWith('lockedChatPins')||p==='lockedChatPins/'+uid);
 // The database adapter is required to use a Firebase ID token for the same UID,
 // NOT the administrative OAuth token. Firebase rules remain authoritative.
-export function pairingHandler({admin,phone,asUser,allowed,now=Date.now}){
+export function pairingHandler({admin,phone,asUser,allowed,peer=()=>null,proxy,now=Date.now}){
  return async function route(request,env){
   const origin=request.headers.get('Origin'),path=new URL(request.url).pathname;
   if(origin&&origin!==ORIGIN)return error(403);
@@ -21,11 +21,12 @@ export function pairingHandler({admin,phone,asUser,allowed,now=Date.now}){
   if(request.method!=='POST')return error(405);
   const bearer=request.headers.get('Authorization')||'';
   try{
-   if(Number(request.headers.get('Content-Length')||0)>262144)return error(413);
-   const raw=await request.text();if(raw.length>262144)return error(413);
+   const streaming=path==='/pair/media/file/upload';
+   if(!streaming&&Number(request.headers.get('Content-Length')||0)>262144)return error(413);
+   const raw=streaming?'':await request.text();if(raw.length>262144)return error(413);
    const b=JSON.parse(raw||'{}');if(!b||typeof b!=='object'||Array.isArray(b))return error();
    if(['/pair/approve','/pair/devices','/pair/revoke'].includes(path)){
-    const uid=await phone(request,env);if(!allowed(uid))return error(401);
+    let uid;try{uid=await phone(request,env)}catch{return error(401)}if(!allowed(uid))return error(401);
     if(path==='/pair/approve'){
      if(!validId(b.id)||b.id==="0".repeat(32)||!validHash(b.hash)||!/^\d{6}$/.test(b.code)||!Number.isSafeInteger(b.expires)||b.expires<=now()||b.expires>now()+120000)return error();
      const old=await admin(env,'GET',record(b.id));if(typeof old.etag!=='string'||!old.etag)return error(503);if(old.value!==null)return error(409);
@@ -35,6 +36,11 @@ export function pairingHandler({admin,phone,asUser,allowed,now=Date.now}){
     }
     if(path==='/pair/devices'){
      const rows=(await admin(env,'GET','webPairSessions')).value||{};
+     const stale=Object.entries(rows).filter(([id,r])=>validId(id)&&r.uid===uid&&r.expires<now()-86400000).slice(0,3);
+     for(const [id] of stale){
+      const cur=await admin(env,'GET',record(id));
+      if(cur.value?.uid===uid&&cur.value.expires<now()-86400000&&cur.etag)await admin(env,'PUT',record(id),null,cur.etag);
+     }
      return json({devices:Object.entries(rows).filter(([,r])=>r.uid===uid&&active(r,now())).map(([id,r])=>({id,label:r.label,createdAt:r.createdAt,expires:r.expires}))});
     }
     if(!validId(b.id))return error();
@@ -56,14 +62,27 @@ export function pairingHandler({admin,phone,asUser,allowed,now=Date.now}){
      const updated={...row,state:'active',expires:now()+30*86400000};
      if(!(await admin(env,'PUT',record(id),updated,old.etag)).ok)return error(409);
     }else if(!active(row,now()))return error(401);
-    return json({uid:row.uid,active:true});
+    return json({uid:row.uid,peer:peer(row.uid),active:true});
    }
    if(!active(row,now()))return error(401);
-   if(path==='/pair/status')return json({uid:row.uid,active:true});
+   if(path==='/pair/status')return json({uid:row.uid,peer:peer(row.uid),active:true});
    if(path==='/pair/logout'){
     if(typeof old.etag!=='string'||!old.etag)return error(503);
     if(!(await admin(env,'PUT',record(id),{...row,state:'revoked',revokedAt:now()},old.etag)).ok)return error(409);
     return json({ok:true});
+   }
+   if(path==='/pair/batch'){
+    if(!Array.isArray(b.reads)||!b.reads.length||b.reads.length>12)return error();
+    for(const q of b.reads){
+     if(!q||!scopePath(q.path,row.uid)||q.limit!==undefined&&(!Number.isInteger(q.limit)||q.limit<1||q.limit>1000))return error();
+     if(['messages','lockedMessages'].includes(q.path)&&!q.limit)return error();
+    }
+    const results=[];
+    for(let i=0;i<b.reads.length;i+=4)results.push(...await Promise.all(b.reads.slice(i,i+4).map(async q=>{
+      const out=await asUser(env,row.uid,'GET',q.path,undefined,undefined,q.limit);
+      return out.ok?{value:out.value}:{denied:true};
+    })));
+    return json({results});
    }
    if(path==='/pair/db'){
     const {method,path:p,value,etag,limit}=b;
@@ -76,6 +95,7 @@ export function pairingHandler({admin,phone,asUser,allowed,now=Date.now}){
     if(!out.ok)return error(403);
     return json({value:out.value,etag:out.etag});
    }
+   if(proxy)return await proxy(env,row.uid,path,b,request);
    return error(404);
   }catch{return error(503)}
  };

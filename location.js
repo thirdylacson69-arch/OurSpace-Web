@@ -3,8 +3,9 @@ export function tracker(auth,peer){
  let key='',watchId=null,last=0;
  async function request(path,method='GET',body,prefer){
   if(!key)throw Error('Enter your Supabase publishable key first.');
-  const token=await auth.currentUser.getIdToken();
-  const result=await fetch(base+path,{method,headers:{apikey:key,Authorization:'Bearer '+token,'Content-Type':'application/json',...(prefer?{Prefer:prefer}:{})},body:body?JSON.stringify(body):undefined,redirect:'error',cache:'no-store'});
+  const token=auth.link?null:await auth.currentUser.getIdToken();
+  const action=method==='DELETE'?'stop':method==='GET'?'read':path.startsWith('rpc/')?'sync':'grant';
+  const result=auth.link?await auth.link('/location',JSON.stringify({action,points:body?.p_points}),{apikey:key}):await fetch(base+path,{method,headers:{apikey:key,Authorization:'Bearer '+token,'Content-Type':'application/json',...(prefer?{Prefer:prefer}:{})},body:body?JSON.stringify(body):undefined,redirect:'error',cache:'no-store'});
   if(!result.ok)throw Error('Location access unavailable ('+result.status+').');
   const raw=await result.text();return raw?JSON.parse(raw):null;
  }

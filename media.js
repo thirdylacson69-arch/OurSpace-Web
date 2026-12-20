@@ -2,6 +2,7 @@ export const BASE='https://ourspace-web-gateway.thirdylacson69.workers.dev/media
 export const ARCHIVE='https://ourspace-web-gateway.thirdylacson69.workers.dev/archive';
 export function worker(auth){
  return async (base,path,body,headers={})=>{
+  if(auth.link)return auth.link((base===ARCHIVE?'/archive':'/media')+path,body,headers);
   const token=await auth.currentUser.getIdToken();
   const response=await fetch(base+path,{method:'POST',headers:{Authorization:'Bearer '+token,...headers},body,redirect:'error',cache:'no-store'});
   if(!response.ok)throw Error('Storage request failed ('+response.status+').');
