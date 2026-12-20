@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="theme-color" content="#234d43">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://*.firebasedatabase.app wss://*.firebasedatabase.app; img-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>OurSpace</title>
+<link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png"><link rel="stylesheet" href="style.css">
+<script type="module" src="main.js"></script>
+</head>
+<body>
+<main>
+<header><button id="menu" aria-label="Settings">☰</button><div><strong>OurSpace</strong><small id="status">On this device</small></div><button id="audio" aria-label="Voice call" hidden>☎</button><button id="video" hidden>Video</button><a href="study/index.html">Study ↗</a></header>
+<nav><input id="search" type="search" placeholder="Search loaded messages" aria-label="Search messages"><button id="pins">Pins</button><button id="spin">Spin ♧</button></nav>
+<section id="feed" aria-label="Conversation"></section>
+<footer>
+<div id="notice" role="status"></div>
+<button hidden id="quote"></button>
+<form id="composer"><button type="button" id="more" aria-label="Attachments">＋</button><textarea id="draft" maxlength="4000" rows="1" required placeholder="Message…" aria-label="Message"></textarea><button id="stickers" type="button" aria-label="Stickers">☺</button><button class="go" aria-label="Send">↑</button></form>
+</footer>
+</main>
+<dialog id="sheet"><header><strong id="title"></strong><button id="close" aria-label="Close">✕</button></header><article id="body"></article></dialog>
+<dialog id="call"><video autoplay playsinline id="remote"></video><video autoplay muted playsinline id="self"></video><strong id="state"></strong><nav><button id="accept">Answer</button><button id="mute">Mute</button><button id="cam">Camera</button><button id="share">Share</button><button id="end">End</button></nav></dialog>
+</body></html>
