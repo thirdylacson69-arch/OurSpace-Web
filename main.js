@@ -233,7 +233,7 @@ $('menu').onclick=()=>{
   panel('OurSpace',el('strong','Appearance'),modes,cloud?btn('Profiles',profiles):btn('Local files',album),...(cloud?[btn('Load older messages',()=>{close();cloud.older()}),btn('Partner location',locationPanel)]:[]),cloud?btn('Sign out',async()=>{await cloud.logout();close();switchMode(null);await local(true)}):btn('Connect OurSpace',login),el('small',cloud?'Sign out before leaving a shared device. Online messages are separate from local messages.':'Local messages and attachments are visible to anyone using this browser profile.'));
 };
 for(const id of ['audio','video'])$(id).onclick=guard(()=>cloud.start(id==='video'));
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>notice('Offline installation unavailable.'));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=206b',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
 guard(async()=>{await local(true);await restore()})();
 function profiles(){
   const [me,peer]=cloud.profiles();
