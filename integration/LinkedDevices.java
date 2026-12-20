@@ -56,23 +56,32 @@ public final class LinkedDevices {
         }finally{c.disconnect();}
     }
     public void onScanned(String raw) {
-        if(raw==null||!raw.matches("ourspace-link:v1:[A-Za-z0-9_-]{43}")){
+        if(raw==null||!raw.matches("ourspace-link:v2:[a-f0-9]{32}:[a-f0-9]{64}:[0-9]{13}:[0-9]{6}")){
             Toast.makeText(host,"Invalid OurSpace code",Toast.LENGTH_SHORT).show();return;
+        }
+        String[] fields=raw.split(":");
+        long expires=Long.parseLong(fields[4]);
+        if(expires<=System.currentTimeMillis()||expires>System.currentTimeMillis()+120000L){
+            Toast.makeText(host,"Code expired. Generate another.",Toast.LENGTH_SHORT).show();return;
         }
         FirebaseUser user=FirebaseAuth.getInstance().getCurrentUser();
         if(user==null)return;
-        final String owner=user.getUid(),id=raw.substring("ourspace-link:v1:".length());
-        background(()->{
-            JSONObject result=post("/pair/inspect",new JSONObject().put("id",id),owner);
-            String code=result.getString("code");
-            if(!code.matches("[0-9]{6}"))throw new java.io.IOException();
-            ui(()->new AlertDialog.Builder(host).setTitle("Link OurSpace Web")
-                .setMessage("Confirm that the code on your computer is "+code+". Approving grants this browser access to your account.")
-                .setNegativeButton("Cancel",null).setPositiveButton("Approve",(d,w)->background(()->{
-                    post("/pair/approve",new JSONObject().put("id",id).put("code",code),owner);
-                    ui(()->Toast.makeText(host,"Device approved",Toast.LENGTH_SHORT).show());
-                })).show());
-        });
+        final String owner=user.getUid(),code=fields[5];
+        ui(()->new AlertDialog.Builder(host).setTitle("Link OurSpace Web")
+            .setMessage("Confirm the code on your browser: "+code+". Approving grants this browser access to your account. Only approve your own device.")
+            .setNegativeButton("Cancel",null).setPositiveButton("Approve",(d,w)->background(()->{
+                post("/pair/approve",new JSONObject().put("id",fields[2]).put("hash",fields[3]).put("expires",expires).put("code",code),owner);
+                ui(()->Toast.makeText(host,"Device approved",Toast.LENGTH_SHORT).show());
+            })).show());
+    }
+    public void enterCode() {
+        android.widget.EditText input=new android.widget.EditText(host);
+        input.setHint("Paste OurSpace link code");
+        input.setSingleLine(true);
+        new AlertDialog.Builder(host).setTitle("Link a device")
+            .setMessage("Scan the QR using a trusted device camera or copy the link code from the OurSpace browser, then paste the code here.")
+            .setView(input).setNegativeButton("Cancel",null)
+            .setPositiveButton("Continue",(d,w)->onScanned(input.getText().toString().trim())).show();
     }
     public void showDevices() {
         FirebaseUser user=FirebaseAuth.getInstance().getCurrentUser();if(user==null)return;

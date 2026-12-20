@@ -1,0 +1,82 @@
+// Opaque browser sessions: Firebase credentials never leave the Worker.
+// This module is deliberately independent of the existing media Worker entry point.
+const ORIGIN='https://thirdylacson69-arch.github.io';
+const cors={'Access-Control-Allow-Origin':ORIGIN,'Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Allow-Methods':'POST, OPTIONS','Vary':'Origin','Cache-Control':'no-store'};
+const validId=v=>typeof v==='string'&&/^[a-f0-9]{32}$/.test(v);
+const validHash=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
+const hash=async v=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v))),x=>x.toString(16).padStart(2,'0')).join('');
+const json=(v,status=200)=>new Response(JSON.stringify(v),{status,headers:{...cors,'Content-Type':'application/json'}});
+const error=(status=400)=>json({error:status===401?'Session unavailable. Link again.':'Request denied or unavailable.'},status);
+const record=id=>'webPairSessions/'+id;
+const active=(row,now)=>row?.state==='active'&&row.expires>now;
+const safePath=p=>typeof p==='string'&&p.length<=600&&/^(messages|lockedMessages|messageEdits|lockedMessageEdits|messageTombstones|pinnedMessages|lockedPinnedMessages|lockedChatPins|coupleProfiles|typing|calls)(\/[A-Za-z0-9_-]{1,128})*$/.test(p);
+const scopePath=(p,uid)=>safePath(p)&&(!p.startsWith('lockedChatPins')||p==='lockedChatPins/'+uid);
+// The database adapter is required to use a Firebase ID token for the same UID,
+// NOT the administrative OAuth token. Firebase rules remain authoritative.
+export function pairingHandler({admin,phone,asUser,allowed,now=Date.now}){
+ return async function route(request,env){
+  const origin=request.headers.get('Origin'),path=new URL(request.url).pathname;
+  if(origin&&origin!==ORIGIN)return error(403);
+  if(request.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
+  if(request.method!=='POST')return error(405);
+  const bearer=request.headers.get('Authorization')||'';
+  try{
+   if(Number(request.headers.get('Content-Length')||0)>262144)return error(413);
+   const raw=await request.text();if(raw.length>262144)return error(413);
+   const b=JSON.parse(raw||'{}');if(!b||typeof b!=='object'||Array.isArray(b))return error();
+   if(['/pair/approve','/pair/devices','/pair/revoke'].includes(path)){
+    const uid=await phone(request,env);if(!allowed(uid))return error(401);
+    if(path==='/pair/approve'){
+     if(!validId(b.id)||!validHash(b.hash)||!/^\d{6}$/.test(b.code)||!Number.isSafeInteger(b.expires)||b.expires<=now()||b.expires>now()+120000)return error();
+     const old=await admin(env,'GET',record(b.id));if(typeof old.etag!=='string'||!old.etag)return error(503);if(old.value!==null)return error(409);
+     const value={uid,hash:b.hash,code:b.code,expires:b.expires,state:'approved',createdAt:now(),label:'OurSpace Web'};
+     if(!(await admin(env,'PUT',record(b.id),value,old.etag)).ok)return error(409);
+     return json({ok:true});
+    }
+    if(path==='/pair/devices'){
+     const rows=(await admin(env,'GET','webPairSessions')).value||{};
+     return json({devices:Object.entries(rows).filter(([,r])=>r.uid===uid&&active(r,now())).map(([id,r])=>({id,label:r.label,createdAt:r.createdAt,expires:r.expires}))});
+    }
+    if(!validId(b.id))return error();
+    const old=await admin(env,'GET',record(b.id));
+    if(old.value?.uid!==uid)return error(404);
+    if(typeof old.etag!=='string'||!old.etag)return error(503);
+    if(!(await admin(env,'PUT',record(b.id),{...old.value,state:'revoked',revokedAt:now()},old.etag)).ok)return error(409);
+    return json({ok:true});
+   }
+   const match=bearer.match(/^Bearer ([a-f0-9]{32})\.([a-f0-9]{64})$/);
+   if(!match)return error(401);
+   const [,id,secret]=match;
+   const old=await admin(env,'GET',record(id)),row=old.value;
+   if(path==='/pair/consume'&&!row)return json({pending:true});
+   if(!row||!allowed(row.uid)||row.hash!==await hash(secret)||row.expires<=now())return error(401);
+   if(path==='/pair/consume'){
+    if(typeof old.etag!=='string'||!old.etag)return error(503);
+    if(row.state==='approved'){
+     const updated={...row,state:'active',expires:now()+30*86400000};
+     if(!(await admin(env,'PUT',record(id),updated,old.etag)).ok)return error(409);
+    }else if(!active(row,now()))return error(401);
+    return json({uid:row.uid,active:true});
+   }
+   if(!active(row,now()))return error(401);
+   if(path==='/pair/status')return json({uid:row.uid,active:true});
+   if(path==='/pair/logout'){
+    if(typeof old.etag!=='string'||!old.etag)return error(503);
+    if(!(await admin(env,'PUT',record(id),{...row,state:'revoked',revokedAt:now()},old.etag)).ok)return error(409);
+    return json({ok:true});
+   }
+   if(path==='/pair/db'){
+    const {method,path:p,value,etag,limit}=b;
+    if(!['GET','PUT','PATCH'].includes(method)||(!scopePath(p,row.uid)&&!(p===''&&method==='PATCH')))return error();
+    if(method==='PATCH'&&(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!scopePath(p?p+'/'+k:k,row.uid))))return error();
+    if(limit!==undefined&&(method!=='GET'||!Number.isInteger(limit)||limit<1||limit>1000))return error();
+    if(etag!==undefined&&(method!=='PUT'||typeof etag!=='string'||etag.length>200||/[\r\n]/.test(etag)))return error();
+    const out=await asUser(env,row.uid,method,p,value,etag,limit);
+    if(out.status===412)return json({conflict:true,value:out.value,etag:out.etag});
+    if(!out.ok)return error(403);
+    return json({value:out.value,etag:out.etag});
+   }
+   return error(404);
+  }catch{return error(503)}
+ };
+}

@@ -1,9 +1,21 @@
-# Linked-device integration (staged)
-The QR pairing API and browser client are source only. They have not been deployed or enabled. Firebase is on Spark and this server must run separately or be adapted to an existing authorized worker. Do not change billing plans without approval. Use Application Default Credentials on a trusted server; never publish a service account key.
+# Linked-device integration (staged, not active)
 
-Before enabling pairing:
-1. Inspect live RTDB, Firestore, Storage, Supabase and Worker authorization. For every access path, require an active linked-device record whenever the signed token contains linkedDeviceId. Keep all original owner/partner checks and validation. The offline RTDB transform is a starting point, not a replacement for auditing real rules; ensure existing unauthenticated paths, if any, are deliberately preserved or reviewed.
-2. Test normal Android sessions unchanged and revoked linked tokens denied at each endpoint. Set up server-only pairing paths, rate limiting and expiry cleanup. Avoid minting tokens while any backend lacks the guard.
-3. Host API with exact GitHub Pages CORS origin. Supply server-only allowed UIDs and ADC. Enable only after gates are verified. Configure browser Firebase persistence and signInWithCustomToken with the returned token. Validate device status on restored session and sign out immediately on failure. Firebase ID token/custom token claims require server checks; client logout alone does not revoke access.
-4. Android must integrate an authenticated QR scanner, inspect request, show the six digit comparison code and explicit approval, and offer list/revoke APIs. Do not scan arbitrary URLs, transfer credentials via QR, or accept approval from another linked web device. The source helper documents the request contract.
-5. Test same accounts across Android and browser; expiration, races, duplicate consumption, wrong secret, revocation, denial of a web approval and offline behavior. Production rollout requires both device and backend tests.
+Current candidate: the v2 opaque-session protocol. The original v1 Node server and rule-gate transformer are retained for reference only; do not deploy them alongside v2.
+
+- `pairing-worker.mjs`: authenticated phone approval of a two-minute challenge, proof of a browser-only 256-bit secret, persistent 30-day device session, owner-only device listing and revocation, scoped RTDB requests through the original account's Firebase rules.
+- `pairing-adapter.mjs`: proposed adapter to the existing Cloudflare media Worker. The Firebase service-account credential and short-lived Firebase ID token remain server-side. Do not add them to GitHub or send them to browsers.
+- `opaque-client.mjs`, `opaque-database.mjs`, `qr-render.mjs`: browser challenge/QR rendering, IndexedDB persistence and Firebase-like REST interface.
+- `LinkedDevices.java`: authenticated Android approval, device management and manual link-code fallback.
+- `patch-sketchware.py`: opt-in source patch verified against the 5.6.205 source structure, without overwriting the original or changing other SWB entries. It requires a verified backend. Native QR scanner integration is not included.
+- `node integration/pairing-test.mjs`: mocked security tests. These do not prove production Firebase permissions.
+
+## Activation checklist
+
+1. Review the exact live Firebase rules. Check that the service account can create only the required session records server-side, that ordinary client access to those records is denied, and that the server-side Firebase tokens are accepted under existing rules. No changes to existing accounts, chat records or PIN are needed by this design.
+2. Add edge rate limiting before access to Firebase; implement stale session cleanup and quota-aware subscription batching (the current REST adapter is a development baseline, not suitable for continuous production polling). Do not enable paid features without approval.
+3. Deploy the adapter as a new Worker version while preserving existing bindings and secrets. Review and test without exposing underlying Firebase tokens to the browser. Do not replace the working media routes.
+4. Add authenticated proxy routes for media, archive/deletion, TURN and Supabase. A linked browser must not receive an independent Firebase token. Check that these proxy routes deny revoked devices. Locked chat PIN behavior and authorization must be audited separately.
+5. Wire the QR UI and REST adapter to the web app only after the preceding steps are verified. Keep existing Android sign-in untouched. Integrate an in-app QR scanner and menu using the source helper, compile in Sketchware Pro and verify real device approval, persistent restore, revoke, same accounts, same messages, and same locked-chat PIN.
+6. Confirm simultaneous Android/web sessions, complete call/media paths and quota. Only then retire web email login and publish the live QR flow.
+
+No production Firebase records, rules or Worker configuration were modified in this staged integration.
