@@ -97,6 +97,10 @@ export function pairingHandler({admin,phone,asUser,allowed,peer=()=>null,proxy,n
    }
    if(proxy)return await proxy(env,row.uid,path,b,request);
    return error(404);
-  }catch{return error(503)}
+   }catch(e){
+   const tag=['Configuration unavailable','Unexpected identity','Firebase authentication unavailable'].includes(e.message)?e.message:e.name==='ReferenceError'?'reference':e.name==='SyntaxError'?'parse':e.name==='TypeError'?'type':'upstream';
+   const trace=(e.stack||'').match(/worker\.js:\d+:\d+/g)||[];
+   console.warn('pair-error '+tag+' '+trace.slice(0,2).join(' '));return error(503)
+  }
  };
 }
