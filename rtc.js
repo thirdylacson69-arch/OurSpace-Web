@@ -3,12 +3,12 @@ function sessionId(){
   const t=Date.now().toString(16).padStart(12,'0');
   return t.slice(0,8)+'-'+t.slice(8)+'-7'+crypto.randomUUID().slice(15);
 }
-export function calls({D,ref,uid,peer,watch,notice}){
+export function calls({D,ref,uid,peer,watch,notice,relay}){
   const path=ref('calls'),modal=$('call');
   let active=null,latest=null,queue=Promise.resolve(),disposed=false;
   function stop(){
     const s=active;active=null;
-    clearTimeout(s?.timer);clearInterval(s?.beat);
+    clearTimeout(s?.timer);clearInterval(s?.beat);clearInterval(s?.stats);
     s?.pc?.close();
     for(const stream of [s?.stream,s?.screen])stream?.getTracks().forEach(t=>t.stop());
     $('remote').srcObject=$('self').srcObject=null;
@@ -42,7 +42,21 @@ export function calls({D,ref,uid,peer,watch,notice}){
     const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:s.video?{width:{ideal:640},facingMode:'user'}:false});
     if(active!==s){stream.getTracks().forEach(t=>t.stop());return false}
     s.stream=stream;$('self').srcObject=stream;
-    const pc=s.pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
+    let servers=[{urls:'stun:stun.l.google.com:19302'}],relayed=false;
+    try{const extra=await relay(false);servers.push(...extra);relayed=extra.length>0}catch{}
+    if(active!==s)return false;
+    const pc=s.pc=new RTCPeerConnection({iceServers:servers});
+    let lastCheck=Date.now(),lastRelay=false;
+    s.stats=setInterval(async()=>{
+      if(active!==s||pc.connectionState!=='connected')return;
+      try{
+        const report=await pc.getStats();
+        let pair;for(const item of report.values())if(item.type==='transport'&&item.selectedCandidatePairId)pair=report.get(item.selectedCandidatePairId);
+        if(pair){lastRelay=[pair.localCandidateId,pair.remoteCandidateId].some(id=>report.get(id)?.candidateType==='relay');
+          $('state').textContent=(lastRelay?'Relay':'Direct')+' · '+(pair.currentRoundTripTime!=null?Math.round(pair.currentRoundTripTime*1000)+' ms':'Connected');}
+        if(relayed&&Date.now()-lastCheck>=60000){lastCheck=Date.now();try{await relay(true)}catch{if(lastRelay||!pair){notice('TURN monitoring unavailable. Call stopped to protect quota.');await end()}else{pc.setConfiguration({...pc.getConfiguration(),iceServers:[servers[0]]});relayed=false}}}
+      }catch{}
+    },5000);
     for(const track of stream.getTracks())pc.addTrack(track,stream);
     pc.ontrack=e=>{if(active===s)$('remote').srcObject=e.streams[0]};
     pc.onconnectionstatechange=()=>{

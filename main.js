@@ -1,5 +1,6 @@
 import {access} from './local.js';
 import {connect} from './online.js';
+import {filePacket} from './media.js';
 const $=id=>document.getElementById(id);
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
 const notice=t=>$('notice').textContent=t;
@@ -22,6 +23,7 @@ function unpack(raw){
   return {text};
 }
 function describe(m){
+  const packet=filePacket(m.text);if(packet)return packet.name;
   const t=unpack(m.text).text;
   if(/^\[\[ourspace_sticker:v1:\d{2,3}\]\]$/.test(t))return 'Sticker';
   return t.split('\nWheel options: ')[0]||m.type||'Attachment';
@@ -64,7 +66,7 @@ async function local(bottom=false){
 }
 async function save(m){await access('put',m);await local()}
 async function send(text,file){
-  if(cloud&&file)throw Error('Attachments stay on this device.');
+  
   const msg={text,sender:mine(),timestamp:Date.now()};
   if(file)msg.file=file;
   if(reply)msg.text=JSON.stringify({ourspace_reply_v:1,text,replyToId:reply.id,replyToSender:reply.sender,replyToText:describe(reply).slice(0,130)});
@@ -79,7 +81,7 @@ function compose(m,edit){
 }
 $('quote').onclick=()=>{if(editing)$('draft').value='';reset()};
 function actions(m){
-  const items=[],call=m.text.startsWith('☎ OurSpace call'),wheel=m.text.startsWith('🎡 Spin the Wheel Result:'),file=m.file||m.type==='file';
+  const items=[],call=m.text.startsWith('☎ OurSpace call'),wheel=m.text.startsWith('🎡 Spin the Wheel Result:'),file=m.file||m.type==='file'||filePacket(m.text);
   if(!file&&!call){
     const bar=el('div',null,'row');
     for(const emoji of ['❤️','😆','😮','😢','😡','🥰'])bar.append(btn(emoji,async()=>{
@@ -89,16 +91,18 @@ function actions(m){
     items.push(bar);
     if(!wheel&&describe(m)!=='Sticker'){
       items.push(btn('Copy',()=>{close();return navigator.clipboard.writeText(unpack(m.text).text)}));
-      if(!cloud&&Date.now()-m.timestamp<600000)items.push(btn('Edit',()=>compose(m,true)));
+      if(m.sender===mine()&&Date.now()-m.timestamp<600000)items.push(btn('Edit',()=>compose(m,true)));
     }
     items.push(btn(m.pin?'Unpin':'Pin',()=>{close();return cloud?cloud.pin(m,describe(m)):save({...m,pin:!m.pin})}));
   }
+  if(cloud&&filePacket(m.text))items.push(btn('Download',async()=>{const {blob,name}=await cloud.download(m);const a=el('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}));
   if(!call)items.push(btn('Reply',()=>compose(m,false)));
   if(m.file){
     const a=el('a','Download '+m.file.name);a.href=URL.createObjectURL(m.file);urls.push(a.href);a.download=m.file.name;items.push(a);
     if(/^(audio|video)\//.test(m.file.type)){const player=el(m.file.type.split('/')[0]);player.src=a.href;player.controls=true;items.push(player)}
   }
   if(call&&cloud)items.push(btn('Call back',()=>{close();return cloud.start(m.text.includes('Video call'))}));
+  if(cloud&&m.sender===mine())items.push(btn('Delete',async()=>{close();await cloud.remove(m)}));
   if(!cloud)items.push(btn('Delete',async()=>{close();await access('delete',m.id);await local()}));
   panel('Message',...items);
 }
@@ -107,9 +111,10 @@ $('composer').onsubmit=guard(async e=>{
   d.disabled=true;
   try{
     if(editing){
-      if(cloud||Date.now()-editing.timestamp>=600000)throw Error('The edit window has closed.');
+      if(Date.now()-editing.timestamp>=600000)throw Error('The edit window has closed.');
       const message=unpack(editing.text);
-      await save({...editing,text:message.quoted?JSON.stringify({...JSON.parse(editing.text),text:t}):t});reset();
+      const encoded=message.quoted?JSON.stringify({...JSON.parse(editing.text),text:t}):t;
+      if(cloud)await cloud.editMessage(editing,encoded);else await save({...editing,text:encoded});reset();
     }else await send(t);
     d.value='';
   }finally{d.disabled=false;d.focus()}
@@ -127,8 +132,8 @@ $('stickers').onclick=()=>{
 };
 $('more').onclick=()=>{
   const input=el('input');input.type='file';input.onchange=guard(()=>{const f=input.files[0];if(f){close();return send(f.name,f)}});
-  panel('Local attachment',el('small','Stored in this browser only.'),input);
-  if(window.MediaRecorder&&navigator.mediaDevices?.getUserMedia)$('body').append(btn('Record voice message',record));
+  panel('Attachment',el('small',cloud?'Uploaded to your existing storage when selected.':'Stored in this browser only.'),input);
+  if(!cloud&&window.MediaRecorder&&navigator.mediaDevices?.getUserMedia)$('body').append(btn('Record voice message',record));
 };
 $('spin').onclick=()=>{
   const input=el('textarea'),result=el('strong');input.rows=5;input.placeholder='One choice per line';input.maxLength=1000;
@@ -143,7 +148,7 @@ $('spin').onclick=()=>{
 };
 function switchMode(session){
   cloud=session;version++;rows=[];reset();$('draft').value=$('search').value='';onlyPins=false;$('pins').textContent='Pins';
-  $('audio').hidden=$('video').hidden=!cloud;$('more').hidden=!!cloud;
+  $('audio').hidden=$('video').hidden=!cloud;$('more').hidden=false;$('lockchat').hidden=!cloud;$('lockchat').textContent='Locked chat';
   $('status').textContent=cloud?'Firebase · latest 150':'On this device';render(true);
 }
 function login(){
@@ -158,11 +163,11 @@ function login(){
       session.listen(data=>{if(cloud===session){rows=data;render()}});
     }finally{submit.disabled=false;submit.textContent='Sign in'}
   },'go');
-  panel('OurSpace online',el('p','Sign-in and chat use Google Firebase. Calls connect to your partner and use Google STUN. Local files, drafts and study data stay here. Signing in clears the current draft.'),...fields,submit);
+  panel('OurSpace online',el('p','Sign-in and chat use Google Firebase. Calls connect to your partner and use Google STUN. Local drafts stay on this device. Signing in clears the current draft.'),...fields,submit);
 }
 $('menu').onclick=()=>{
   const modes=el('div',null,'row');for(const t of ['Light','Dark','OLED'])modes.append(btn(t,()=>theme(t)));
-  panel('OurSpace',el('strong','Appearance'),modes,cloud?btn('Profiles',profiles):btn('Local files',album),cloud?btn('Sign out',async()=>{await cloud.logout();close();switchMode(null);await local(true)}):btn('Connect OurSpace',login),el('small',cloud?'Signed in for this tab. Online messages are separate from local messages.':'Local messages and attachments are visible to anyone using this browser profile.'));
+  panel('OurSpace',el('strong','Appearance'),modes,cloud?btn('Profiles',profiles):btn('Local files',album),...(cloud?[btn('Load older messages',()=>{close();cloud.older()}),btn('Partner location',locationPanel)]:[]),cloud?btn('Sign out',async()=>{await cloud.logout();close();switchMode(null);await local(true)}):btn('Connect OurSpace',login),el('small',cloud?'Signed in for this tab. Online messages are separate from local messages.':'Local messages and attachments are visible to anyone using this browser profile.'));
 };
 for(const id of ['audio','video'])$(id).onclick=guard(()=>cloud.start(id==='video'));
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>notice('Offline installation unavailable.'));
@@ -203,4 +208,30 @@ async function record(){
     prompt.textContent='Recording · close to discard · 5 min maximum';
     $('body').append(btn('Stop and save here',()=>{keep=true;stop();close()},'go'));
   }catch(error){release();throw error}
+}
+
+$('lockchat').onclick=guard(async()=>{
+ if(!cloud)return;
+ if(cloud.locked){reset();$('draft').value='';cloud.lock();$('lockchat').textContent='Locked chat';$('more').hidden=false;return}
+ const exists=await cloud.pinExists(),pin=el('input'),confirm=el('input');
+ for(const field of [pin,confirm]){field.type='password';field.inputMode='numeric';field.maxLength=8}
+ pin.placeholder='PIN';confirm.placeholder='Confirm PIN';
+ panel(exists?'Unlock private chat':'Set your cloud PIN',pin,...(exists?[]:[confirm]),btn('Continue',async()=>{
+  await cloud.unlock(pin.value,confirm.value);if(document.hidden){cloud.lock();throw Error('Unlock again when the app is visible.')}reset();$('draft').value='';$('lockchat').textContent='Lock & exit';$('more').hidden=true;close()
+ },'go'));
+});
+
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&cloud?.locked){reset();$('draft').value='';rows=[];cloud.lock();$('lockchat').textContent='Locked chat';$('more').hidden=false;render()}});
+
+function locationPanel(){
+ const session=cloud;if(!session)return;
+ const key=el('input'),info=el('p');key.type='password';key.placeholder='Supabase publishable key';
+ const setup=()=>{if(key.value.trim())session.location.setKey(key.value)};
+ panel('Partner location',el('small','Location works only in the foreground. Sharing requires your permission and grants your selected partner access to your last location.'),key,info,
+ btn('View partner location',async()=>{setup();const r=await session.location.read();if(!r){info.textContent='No shared location available.';return}
+ info.textContent=[r.resolved_address||'Last shared position',r.latitude+', '+r.longitude,r.updated_at||''].join(' · ');
+ const a=el('a','Open map (shares coordinates with map provider)');a.href='https://www.openstreetmap.org/?mlat='+encodeURIComponent(r.latitude)+'&mlon='+encodeURIComponent(r.longitude);a.target='_blank';a.rel='noopener noreferrer';$('body').append(a)}),
+ btn('Start sharing my location',async()=>{setup();await session.location.start(t=>info.textContent=t);info.textContent='Waiting for GPS…'}),
+ btn('Pause GPS',()=>{session.location.stop();info.textContent='Paused. Last shared location remains visible.'}),
+ btn('Stop sharing and revoke access',async()=>{setup();await session.location.revoke();info.textContent='Location access revoked.'}));
 }
