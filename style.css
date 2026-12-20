@@ -40,3 +40,48 @@ article{padding:18px;display:grid;gap:12px;overflow-wrap:anywhere;grid-template-
 @media(max-width:400px){button,a{padding:9px}header,nav,form{gap:5px}#video{font-size:12px}}
 header div{min-width:0}header small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 audio{max-width:100%}article p{margin:0}
+
+[hidden]{display:none!important}
+:root{--rose:#a23861;--paper:#fff9fa;--petal:#f5c5d0;--leaf:#d4deb9;--scrim:transparent;--bloom:#80539e}
+[data-mode=Dark],[data-mode=OLED]{--paper:var(--surface);--rose:#ffbdd6;--petal:var(--mine);--leaf:var(--soft);--scrim:#100e19a8;--bloom:#c9a8ff}
+#signin{min-height:100dvh;display:grid;place-items:center;padding:24px 12px;background-color:var(--bg);background-image:radial-gradient(var(--line) 1px,transparent 1.5px),radial-gradient(ellipse at top left,#e4a4ed22,transparent 60%);background-size:22px 22px,cover}
+#appearance{position:absolute;top:16px;right:18px;border-radius:50%;width:44px;font-size:23px;color:var(--bloom);padding:0}
+#card{width:min(100%,398px);padding:23px 28px;background:var(--paper);text-align:center;border-radius:30px;box-shadow:0 18px 65px #2717341c;border:1px solid var(--line)}
+#card h1{font-size:24px;letter-spacing:-.8px;margin:14px 0 4px}
+#card p{margin:0;opacity:.76;font-size:14px}
+#card ol{padding:0;text-align:left;font-size:14px;list-style:none;counter-reset:n;margin:20px 0 8px}
+#card li{display:flex;gap:11px;margin:10px 0;display:block;padding-left:33px;position:relative}
+#card li:before{content:counter(n);counter-increment:n;position:absolute;left:0;text-align:center;background:#9772ec21;color:var(--bloom);border-radius:50%;width:22px;line-height:22px;font-weight:700}
+#card button{background:none;color:var(--bloom);display:block;margin:auto}
+#card button:hover{background:#9772ec12}
+#card #offline{color:inherit;opacity:.75;font-size:13px}
+#qrbox canvas{width:min(100%,238px);height:auto;border-radius:16px;display:block;margin:auto;background:white;image-rendering:pixelated}
+#qrbox strong{display:block;font-size:20px;letter-spacing:5px;margin:8px auto 0}
+#qrbox p,#qrbox button{display:inline-block;font-size:12px;min-height:0;padding:4px 6px}
+#loginError{color:var(--rose)}
+@media(max-width:530px){#signin{padding-top:70px}}
+main{position:relative;isolation:isolate;max-width:900px;background:linear-gradient(var(--scrim),var(--scrim)),linear-gradient(63deg,transparent 25%,#57492038 26% 28%,transparent 29% 42%,#57492026 43% 46%,transparent 47%),linear-gradient(155deg,#808753,#adab6f 46%,#ffe39f 72%,#d99567)}
+#garden{position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+[data-mode=Dark] #garden{opacity:.55}
+[data-mode=OLED] main{background:black}
+[data-mode=OLED] #garden{display:none}
+#together{display:flex;align-items:center;justify-content:space-between;background:var(--petal);border-radius:0;padding:8px 16px;color:inherit}
+main>header{background:none;border:none;position:relative;justify-content:end;min-height:84px;padding:8px 12px}
+main>header button{padding:0;border-radius:50%;width:42px;min-height:42px;background:var(--petal);font-size:18px;box-shadow:0 2px 8px #34152016}
+#menu{margin-right:auto}
+#person{position:absolute;left:50%;transform:translateX(-50%);text-align:center;max-width:30%}
+#avatar{width:48px;height:48px;border:2px solid var(--paper);background:var(--leaf);font-size:25px}
+#status{opacity:1;border-radius:22px;background:var(--petal);padding:2px 10px;font-weight:600;margin-top:2px}
+#video svg{vertical-align:middle}
+#toolsbar{flex-wrap:wrap}#search{order:-1}
+#feed{padding:10px 16px 24px}
+.bubble:not(.art){background:var(--leaf);min-height:36px;padding:9px 14px;font-size:15px;box-shadow:0 2px 6px #32231313}
+.bubble.mine:not(.art){background:var(--petal)}
+.bubble small{font-size:10px}
+.art small{background:var(--paper);width:fit-content;border-radius:10px;padding:2px 6px}
+.welcome{background:var(--paper);padding:18px;border-radius:26px;margin-top:3vh}
+footer{background:var(--paper)}
+#draft{background:var(--surface);border:1px solid var(--line);border-radius:24px}
+#composer .go{background:#bd527d;color:white}
+#more,#stickers{background:var(--leaf)}
+@media(max-width:475px){#person{left:37%}main>header button{width:36px;min-height:36px}main>header{gap:4px;padding:6px}#composer button{width:38px;min-height:38px}}

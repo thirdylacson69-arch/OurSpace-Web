@@ -1,12 +1,12 @@
-import {access} from './local.js?v=206b';
-import {challenge,request,waitForApproval,storedSession} from './integration/opaque-client.mjs?v=206b';
-import {database} from './integration/opaque-database.mjs?v=206b';
-import {qrCanvas} from './integration/qr-render.mjs?v=206b';
-import {linked,connect} from './online.js?v=206b';
-import {filePacket} from './media.js?v=206b';
+import {access} from './local.js?v=207';
+import {challenge,request,waitForApproval,storedSession} from './integration/opaque-client.mjs?v=207';
+import {database} from './integration/opaque-database.mjs?v=207';
+import {qrCanvas} from './integration/qr-render.mjs?v=207';
+import {linked,connect} from './online.js?v=207';
+import {filePacket} from './media.js?v=207';
 const $=id=>document.getElementById(id);
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
-const notice=t=>$('notice').textContent=t;
+const notice=t=>($('signin').hidden?$('notice'):$('loginError')).textContent=t;
 const guard=fn=>async e=>{try{await fn(e)}catch(error){$('sheet').close();notice(error.message||'Action failed. Please retry.')}};
 const btn=(label,fn,cls)=>{const b=el('button',label,cls);b.onclick=guard(fn);return b};
 let rows=[],cloud=null,reply=null,editing=null,onlyPins=false,urls=[],version=0;
@@ -32,6 +32,8 @@ function describe(m){
   return t.split('\nWheel options: ')[0]||m.type||'Attachment';
 }
 function render(bottom=false){
+  const peer=cloud?.profiles()?.[1];
+  $('avatar').textContent=Array.from(String(peer?.nickname||'♡'))[0].toUpperCase();
   const feed=$('feed'),atEnd=feed.scrollHeight-feed.clientHeight-feed.scrollTop<50,top=feed.scrollTop;
   urls.forEach(u=>URL.revokeObjectURL(u));urls=[];
   const list=document.createDocumentFragment(),q=$('search').value.toLowerCase();
@@ -58,7 +60,7 @@ function render(bottom=false){
   if(!list.childNodes.length){
     const box=el('div',null,'welcome'),img=el('img');img.src='art/00.webp';img.alt='';
     box.append(img,el('h1',q||onlyPins?'No matches':cloud?'Your conversation':'Your space for two'),el('p',q||onlyPins?'Try another search or turn off Pins.':cloud?'Send a message to get started.':'Local mode saves messages on this browser. Sign in to chat with your partner.'));
-    if(!cloud&&!q&&!onlyPins)box.append(btn('Connect OurSpace',login,'go'));
+    if(!cloud&&!q&&!onlyPins)box.append(btn('Connect OurSpace',startLogin,'go'));
     list.append(box);
   }
   feed.replaceChildren(list);feed.scrollTop=bottom||atEnd?feed.scrollHeight:top;
@@ -150,31 +152,28 @@ $('spin').onclick=()=>{
   }),result,share);
 };
 function switchMode(session){
-  cloud=session;version++;rows=[];reset();$('draft').value=$('search').value='';onlyPins=false;$('pins').textContent='Pins';
+  cloud=session;if(session)showChat();version++;rows=[];reset();$('draft').value=$('search').value='';onlyPins=false;$('pins').textContent='Pins';
   $('audio').hidden=$('video').hidden=!cloud;$('more').hidden=false;$('lockchat').hidden=!cloud;$('lockchat').textContent='Locked chat';
   $('status').textContent=cloud?'Firebase · latest 150':'On this device';render(true);
 }
 const endpoint='https://ourspace-vm.thirdylacson69.workers.dev';
 let pending,restoring=true;
 function cancelQR(){pending?.abort();pending=null}
-$('sheet').addEventListener('close',cancelQR);
+$('sheet').addEventListener('close',()=>{if(!cloud&&!$('signin').hidden&&!pending)guard(login)()});
 async function login(){
  if(restoring){notice('Checking this browser…');return}
  cancelQR();
  const ctl=pending=new AbortController(),pair=await challenge();
  if(ctl.signal.aborted)return;
  const canvas=el('canvas'),info=el('p'),digits=el('strong',pair.code);
- canvas.style.cssText='width:min(100%,285px);height:auto;display:block;margin:auto;image-rendering:pixelated';
- digits.style.cssText='display:block;text-align:center;font-size:1.65rem;letter-spacing:.2em';
  qrCanvas(pair.payload,canvas);
- panel('Link OurSpace Web',el('p','On your signed-in phone, open Settings → Link a device. Scan here and confirm the same digits. Only link a private browser you control.'),canvas,digits,info,
- btn('New QR code',login),btn('Use email instead',()=>{cancelQR();emailLogin()}));
- const tick=()=>info.textContent='Expires in '+Math.max(0,Math.ceil((pair.expires-Date.now())/1000))+'s · Stays signed in for up to 30 days.';
- tick();const timer=setInterval(tick,1000);
+ $('qrbox').replaceChildren(canvas,digits,info,btn('New QR code',login));
+ const tick=()=>info.textContent='Expires in '+Math.max(0,Math.ceil((pair.expires-Date.now())/1000))+'s';
+ tick();const timer=setInterval(tick,1000);ctl.signal.addEventListener('abort',()=>clearInterval(timer),{once:true});
  try{
   const session=await waitForApproval(endpoint,pair,ctl.signal);
-  if(!ctl.signal.aborted&&$('sheet').open&&canvas.isConnected)await enterLinked(session);
- }catch(e){if(!ctl.signal.aborted){canvas.hidden=true;canvas.style.display='none';digits.textContent='';info.textContent=e.message}}
+  if(!ctl.signal.aborted&&!$('signin').hidden&&canvas.isConnected)await enterLinked(session);
+ }catch(e){if(!ctl.signal.aborted){canvas.hidden=true;digits.textContent='';info.textContent=e.message}}
  finally{clearInterval(timer)}
 }
 async function enterLinked({token,uid,peer}){
@@ -190,7 +189,7 @@ async function enterLinked({token,uid,peer}){
  async function revoked(){
   if(closed||cloud!==session)return;
   const clearing=finish(true);
-  switchMode(null);close();await session.logout();await clearing;await local(true);notice('This device was signed out.');
+  switchMode(null);close();await session.logout();await clearing;await startLogin();notice('This device was signed out.');
  }
  const {D,ref}=database(endpoint,token,revoked);
  const auth={currentUser:{uid},async link(path,body,headers={}){
@@ -230,11 +229,39 @@ function emailLogin(){
 }
 $('menu').onclick=()=>{
   const modes=el('div',null,'row');for(const t of ['Light','Dark','OLED'])modes.append(btn(t,()=>theme(t)));
-  panel('OurSpace',el('strong','Appearance'),modes,cloud?btn('Profiles',profiles):btn('Local files',album),...(cloud?[btn('Load older messages',()=>{close();cloud.older()}),btn('Partner location',locationPanel)]:[]),cloud?btn('Sign out',async()=>{await cloud.logout();close();switchMode(null);await local(true)}):btn('Connect OurSpace',login),el('small',cloud?'Sign out before leaving a shared device. Online messages are separate from local messages.':'Local messages and attachments are visible to anyone using this browser profile.'));
+  panel('OurSpace',el('strong','Appearance'),modes,cloud?btn('Profiles',profiles):btn('Local files',album),...(cloud?[btn('Load older messages',()=>{close();cloud.older()}),btn('Partner location',locationPanel)]:[]),cloud?btn('Sign out',async()=>{await cloud.logout();close();switchMode(null);await startLogin()}):btn('Connect OurSpace',()=>{close();return startLogin()}),el('small',cloud?'Sign out before leaving a shared device. Online messages are separate from local messages.':'Local messages and attachments are visible to anyone using this browser profile.'));
 };
 for(const id of ['audio','video'])$(id).onclick=guard(()=>cloud.start(id==='video'));
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=206b',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
-guard(async()=>{await local(true);await restore()})();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=207',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
+const chat=document.querySelector('main');
+function route(hash){history.replaceState(null,'','#'+hash)}
+function showChat(){
+ cancelQR();$('qrbox').replaceChildren();$('signin').hidden=true;chat.hidden=false;route('chat');
+ $('toolsbar').hidden=true;$('tools').setAttribute('aria-expanded','false');counter()
+}
+async function startLogin(){
+ syncIcon();chat.hidden=true;$('signin').hidden=false;route('login');$('loginError').textContent='';
+ $('qrbox').replaceChildren(el('p','Preparing QR code…'));
+ await login()
+}
+$('email').onclick=()=>{cancelQR();$('qrbox').replaceChildren();emailLogin()};
+$('offline').onclick=guard(async()=>{if(restoring)return;await local(true);showChat();render(true)});
+$('appearance').onclick=()=>{theme(document.documentElement.dataset.mode==='Light'?'Dark':'Light');syncIcon()};
+function syncIcon(){$('appearance').textContent=document.documentElement.dataset.mode==='Light'?'☾':'☀'}
+$('tools').onclick=()=>{$('toolsbar').hidden=!$('toolsbar').hidden;$('tools').setAttribute('aria-expanded',String(!$('toolsbar').hidden))};
+$('avatar').onclick=()=>cloud?profiles():$('menu').click();
+function dateKey(){return 'ourspace-date-'+mine()}
+function today(){const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10)}
+function counter(){
+ const date=localStorage.getItem(dateKey());
+ $('days').textContent=date?'♡ '+Math.round((Date.parse(today())-Date.parse(date))/86400000)+' days together':'♡ OurSpace';
+ $('since').textContent=date?'Since '+new Date(date+'T12:00').toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'}):'Set your anniversary'
+}
+$('together').onclick=()=>{
+ const date=el('input');date.type='date';date.max=today();date.value=localStorage.getItem(dateKey())||'';
+ panel('Days together',el('small','Saved on this browser for this account.'),date,btn('Save',()=>{if(!date.reportValidity())return;localStorage.setItem(dateKey(),date.value);counter();close()},'go'))
+};
+guard(async()=>{syncIcon();$('email').disabled=$('offline').disabled=true;await restore();$('email').disabled=$('offline').disabled=false;if(!cloud)await startLogin()})();
 function profiles(){
   const [me,peer]=cloud.profiles();
   const name=el('input'),bio=el('textarea');
