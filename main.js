@@ -1,9 +1,9 @@
-import {access} from './local.js';
-import {challenge,request,waitForApproval,storedSession} from './integration/opaque-client.mjs';
-import {database} from './integration/opaque-database.mjs';
-import {qrCanvas} from './integration/qr-render.mjs';
-import {linked,connect} from './online.js';
-import {filePacket} from './media.js';
+import {access} from './local.js?v=206b';
+import {challenge,request,waitForApproval,storedSession} from './integration/opaque-client.mjs?v=206b';
+import {database} from './integration/opaque-database.mjs?v=206b';
+import {qrCanvas} from './integration/qr-render.mjs?v=206b';
+import {linked,connect} from './online.js?v=206b';
+import {filePacket} from './media.js?v=206b';
 const $=id=>document.getElementById(id);
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
 const notice=t=>$('notice').textContent=t;

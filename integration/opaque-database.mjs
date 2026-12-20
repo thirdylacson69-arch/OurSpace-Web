@@ -1,4 +1,4 @@
-import {request} from './opaque-client.mjs';
+import {request} from './opaque-client.mjs?v=206b';
 const alphabet='-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz';
 // Firebase REST-shaped adapter: chronological push IDs and conditional writes.
 export function database(endpoint,token,onRevoked){

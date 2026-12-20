@@ -1,8 +1,8 @@
-import {tracker} from './location.js';
-import {relay} from './relay.js';
-import {calls} from './rtc.js';
-import {verifyPin,createPin} from './pin.js';
-import {worker,BASE,ARCHIVE,uploadFile,downloadFile,filePacket} from './media.js';
+import {tracker} from './location.js?v=206b';
+import {relay} from './relay.js?v=206b';
+import {calls} from './rtc.js?v=206b';
+import {verifyPin,createPin} from './pin.js?v=206b';
+import {worker,BASE,ARCHIVE,uploadFile,downloadFile,filePacket} from './media.js?v=206b';
 const sdk='https://www.gstatic.com/firebasejs/11.10.0/firebase-';
 export async function connect([key,email,password,partner],notice){
  const peer=partner.trim();
