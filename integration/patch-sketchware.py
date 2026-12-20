@@ -48,7 +48,7 @@ def helper():
         source=source[:source.index('        com.google.firebase.auth.FirebaseUser user=')]+"""
         android.widget.Toast.makeText(host,"Scanner test only. Code "+fields[5]+". No device linked.",1).show();
     }
-"""+source[source.index('    public void scan()'):]
+"""+source[source.index('    private int dp('):]
         source=source[:source.index('    public void showDevices()')]+"""    public void showDevices(){android.widget.Toast.makeText(host,"Offline scanner test only",1).show();}
 }"""
     return source.replace('public final class LinkedDevices','public static final class LinkedDevices',1)
@@ -65,7 +65,28 @@ with zipfile.ZipFile(a.source) as z:
         code=block['parameters'][0]
         if needle not in code:continue
         assert code.count(needle)==code.count(end)==1
-        assert 'new LinkedDevices(' not in code
+        if 'new LinkedDevices(' in code:
+            start='public static final class LinkedDevices {'
+            first='spaceMenuRow(rows, "lock", "Link a device",'
+            second='spaceMenuRow(rows, "lock", "Linked devices",'
+            if not (code.count(start)==code.count(second)==1 and code.count(first)<=1):
+                raise ValueError('Unrecognized linked devices setup')
+            a0=code.index(start)
+            if not a0<code.index(end) or not code[a0:code.index(end)].rstrip().endswith('}'):
+                raise ValueError('Unexpected helper boundary')
+            prefix=code[:a0]
+            doc='/** Integration helper. Local QR capture and authenticated device approval. */'
+            if prefix.rstrip().endswith(doc):
+                a0=prefix.rindex(doc)
+                if prefix[:a0].endswith('\n\n'):a0-=2
+            code=code[:a0]+code[code.index(end):]
+            i0=code.index(first if first in code else second)
+            if not i0<=code.index(second)<code.index(needle):
+                raise ValueError('Unexpected settings order')
+            old=code[i0:code.index(needle)]
+            if old.count('spaceMenuRow(')!=1+int(first in old) or '.showDevices();' not in old:
+                raise ValueError('Unexpected settings block')
+            code=code[:i0]+code[code.index(needle):]
         menu='''spaceMenuRow(rows, "lock", "Link a device", 0xFF62735D, new Runnable() {
             public void run() {
                 dialog.dismiss();
@@ -81,6 +102,8 @@ with zipfile.ZipFile(a.source) as z:
         '''.replace('ENDPOINT',a.endpoint)
         if a.scanner_test:
             menu=menu[:menu.index('        spaceMenuRow(rows, "lock", "Linked devices"')].replace('"Link a device"','"Test QR scanner"')
+        else:
+            menu=menu[menu.index('spaceMenuRow(rows, "lock", "Linked devices"'):]
         code=code.replace(needle,menu+needle).replace(end,helper()+'\n'+end)
         block['parameters'][0]=code
         lines[i]=json.dumps(block,ensure_ascii=False,separators=(',',':'))+'\n'
