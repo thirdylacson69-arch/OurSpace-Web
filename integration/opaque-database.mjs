@@ -2,7 +2,7 @@ import {request} from './opaque-client.mjs?v=206b';
 const alphabet='-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz';
 // Firebase REST-shaped adapter: chronological push IDs and conditional writes.
 export function database(endpoint,token,onRevoked){
- let closed=false,lastTime=0,lastDigits=[],timer=null,watchers=new Set(),busy=false;
+ let closed=false,lastTime=0,lastDigits=[],timer=null,watchers=new Set(),busy=false,refresh=false;
  async function call(body){
   if(closed)throw Error('Session closed.');
   try{return await request(endpoint,token,'db',body)}
@@ -11,8 +11,8 @@ export function database(endpoint,token,onRevoked){
  const ref=path=>({path});
  const snap=value=>({val:()=>value});
  const get=async r=>snap((await call({method:'GET',...r})).value);
- const set=async(r,value)=>call({method:'PUT',path:r.path,value});
- const update=async(r,value)=>call({method:'PATCH',path:r.path,value});
+ const set=async(r,value)=>{const out=await call({method:'PUT',path:r.path,value});if(!r.path.startsWith('typing/'))wake();return out};
+ const update=async(r,value)=>{const out=await call({method:'PATCH',path:r.path,value});wake();return out};
  const runTransaction=async(r,fn)=>{
   for(let i=0;i<6;i++){
    const old=await call({method:'GET',path:r.path});
@@ -51,9 +51,9 @@ export function database(endpoint,token,onRevoked){
   }catch(e){
    if(e.status===401){close();onRevoked();return}
    for(const w of watchers)if(w.r.path==='.info/connected'){w.last='false';w.fn(snap(false))}
-  }finally{busy=false;schedule(5000)}
+  }finally{busy=false;schedule(refresh?0:5000);refresh=false}
  }
- function wake(){if(!document.hidden&&!closed){clearTimeout(timer);timer=null;schedule(0)}}
+ function wake(){if(!document.hidden&&!closed){if(busy){refresh=true;return}clearTimeout(timer);timer=null;schedule(0)}}
  globalThis.document?.addEventListener('visibilitychange',wake);
  function onValue(r,fn,err){
   if(closed)return ()=>{};
@@ -64,3 +64,4 @@ export function database(endpoint,token,onRevoked){
  const D={get,set,update,runTransaction,push,onValue,serverTimestamp:()=>({'.sv':'timestamp'}),orderByKey:()=>({}),limitToLast:limit=>({limit}),query:(r,...ops)=>Object.assign({},r,...ops),goOffline:close};
  return {D,ref,close};
 }
+

@@ -122,3 +122,67 @@ main>header button:not(#avatar){color:var(--pink);background:transparent;box-sha
 @media(max-height:760px){.photos{height:82px;scale:.72}#qrbox canvas{width:min(100%,194px)}}
 @media(max-width:560px){#sheet{width:100%;max-width:100%;margin:auto auto 0;border-radius:24px 24px 0 0;padding-bottom:env(safe-area-inset-bottom)}}
 
+
+/* Conversation, profiles and media */
+main{overflow:hidden;--glass:color-mix(in srgb,var(--paper) 82%,transparent)}
+[data-mode=Light] main{background:linear-gradient(160deg,#fff2f5,#ffdee7 56%,#f8dce5)}
+[data-mode=Light] #garden{opacity:.115}
+#together{flex:none;padding:8px 16px;min-height:36px;background:transparent;font-size:13px;letter-spacing:.1px}
+#together small{font-size:11px}
+main>header{min-height:98px;flex:none;padding:0 14px;gap:8px}
+main>header button:not(#avatar){display:grid;place-items:center;width:40px;height:40px;min-height:40px;background:var(--glass);box-shadow:0 2px 9px #7330450c;color:var(--ink);font-size:20px}
+#tools{left:62px}
+#person{display:grid;justify-items:center;width:calc(100% - 210px);max-width:180px}
+#avatar,.avatar{border-radius:50%;overflow:hidden;display:grid;place-items:center;box-shadow:0 4px 12px #74485e20;background:var(--leaf);color:var(--ink)}
+#avatar{width:58px;height:58px;border:2px solid var(--paper)}
+#avatar img,.avatar img,.cover img{object-fit:cover;width:100%;height:100%;border-radius:inherit;min-height:0}
+#status{font-size:12px;max-width:100%;min-width:0;background:var(--glass);color:var(--ink);font-weight:650;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#toolsbar{background:var(--glass);padding:10px;gap:6px;justify-content:center}
+#toolsbar button{flex:auto;font-size:13px;min-height:38px;padding:7px}
+#feed{min-height:0;padding:10px 14px 26px;scrollbar-width:thin;overflow-anchor:none}
+.bubble:not(.art){line-height:1.34;letter-spacing:.05px;border-radius:20px 20px 20px 6px;box-shadow:0 2px 6px #5123350a;margin:5px 0 9px;max-width:min(82%,520px);min-width:66px;padding:10px 14px}
+.bubble.mine:not(.art){border-radius:20px 20px 6px 20px;margin-left:auto}
+.bubble:has(.react){margin-bottom:23px}
+.bubble small:last-of-type{font-size:11px;margin:4px 0 0;text-align:right}
+.bubble small:first-child:not(:last-child){padding:5px 9px;background:#ffffff35;border-left:3px solid currentColor;border-radius:7px;margin:0 0 6px;text-align:left}
+.bubble.art{margin-bottom:10px}
+.bubble.art.mine small{margin-left:auto}
+.bubble.visual:not(.art){padding:5px;width:min(68vw,300px)}
+.visual>span:not(.react),.visual>small{display:block;padding:3px 8px}
+.tiles,.collection{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;border-radius:16px;overflow:hidden}
+.tile{display:grid;place-items:center;position:relative;background:#ffffff35;aspect-ratio:1;cursor:pointer;border-radius:5px;font-size:13px;overflow:hidden}
+.tile:only-child{grid-column:1/-1;aspect-ratio:1.23}
+.tile.voice{aspect-ratio:auto;min-height:55px;font-weight:600}
+.tile img,.bubble .tile img{width:100%;height:100%;max-width:100%;max-height:none;object-fit:cover;position:absolute;inset:0;border-radius:0}
+.tile.video:after{content:'▶';z-index:1;display:grid;place-items:center;background:#14101799;color:white;width:38px;height:38px;border-radius:50%}
+.collection{gap:7px}
+.collection .tiles{align-self:start}
+.collection .tile{background:var(--soft)}
+.viewer{display:grid;min-height:130px;place-items:center}
+.viewer img,.viewer video{max-height:62dvh;width:100%;object-fit:contain}
+footer{background:var(--tray);padding:8px 9px max(8px,env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+#composer{gap:4px;align-items:center;max-width:760px;margin:auto}
+#composer button{width:36px;min-height:40px}
+#composer #more,#composer .action{width:34px;min-height:34px;height:34px;background:var(--action);border-radius:11px;color:white}
+#composer #more{width:24px;height:24px;min-height:24px;border-radius:7px;margin:0 5px 0 2px}
+#more svg{width:18px}
+#composer .field{display:flex;align-items:center;min-width:0;flex:1;border-radius:23px;background:var(--surface);border:1px solid var(--stroke);padding:0 3px 0 0}
+#composer .field:focus-within{border-color:var(--pink)}
+#composer #draft{flex:1;width:100%;min-width:0;min-height:42px;max-height:124px;field-sizing:content;padding:11px 0 11px 13px;font:16px/20px system-ui;outline:none}
+#composer:has(#draft:placeholder-shown) #send,#composer:has(#draft:not(:placeholder-shown)) #mic,#composer:has(#more[hidden]) :is(#camera,#gallery,#mic){display:none}
+#notice:not(:empty){white-space:normal}
+#quote{display:block;width:100%;text-align:left;margin-bottom:7px;padding:8px 12px;min-height:36px}
+body:has(main:not([hidden])) #sheet header{padding:14px 18px;background:var(--surface)}
+body:has(main:not([hidden])) #sheet article{padding:14px 18px max(22px,env(safe-area-inset-bottom));gap:9px}
+body:has(main:not([hidden])) #sheet article>button{padding:12px 16px;text-align:left;border-radius:15px}
+#sheet .row.modes button{flex:1;font-size:14px}
+.profileCard{display:grid;justify-items:center;padding-bottom:16px;background:var(--soft);overflow:hidden;border-radius:20px}
+.cover{height:114px;width:100%;background:linear-gradient(135deg,var(--leaf),var(--petal))}
+.avatar{width:70px;height:70px;border:3px solid var(--surface);margin:-35px auto 6px;position:relative;font-size:22px}
+.profileCard p{font-size:14px;opacity:.82;padding:0 14px;text-align:center}
+.photoControls{display:flex;gap:6px;flex-wrap:wrap}
+.photoControls>*{flex:1;text-align:center;padding:10px;font-size:13px}
+@media(max-width:380px){main>header{padding:0 6px;gap:4px}main>header button:not(#avatar){width:35px;height:35px;min-height:35px}#tools{left:45px}#person{width:calc(100% - 166px)}#composer{gap:2px}#composer button{width:31px}footer{padding-inline:5px}}
+@media(max-width:355px){#composer:focus-within :is(#gallery,#camera){display:none}}
+@media(min-width:760px){main{max-width:840px}#feed{padding-inline:30px}footer{padding-block:14px}#composer{gap:10px}}
+@media(max-height:540px){#together{display:none}main>header{min-height:52px}#person{display:flex;align-items:center;justify-content:center;gap:4px}#avatar{height:38px;width:38px;flex:none}#status{margin:0}}

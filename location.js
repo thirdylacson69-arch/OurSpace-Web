@@ -1,6 +1,6 @@
 const base='https://oqzdrbyguylsbrdglgdj.supabase.co/rest/v1/';
 export function tracker(auth,peer){
- let key='',watchId=null,last=0;
+ let key='sb_publishable__O4BRFVAPUh2Y5QxN5RoTA_FIprwGyx',watchId=null,last=0;
  async function request(path,method='GET',body,prefer){
   if(!key)throw Error('Enter your Supabase publishable key first.');
   const token=auth.link?null:await auth.currentUser.getIdToken();
@@ -31,3 +31,4 @@ export function tracker(auth,peer){
   async revoke(){stop();await request('location_view_grants?owner_id=eq.'+auth.currentUser.uid+'&viewer_id=eq.'+peer,'DELETE',undefined,'return=minimal')}
  };
 }
+
