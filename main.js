@@ -21,6 +21,10 @@ const mine=()=>cloud?.uid||'local';
 const theme=mode=>{document.documentElement.dataset.mode=mode;localStorage.setItem('ourspace-theme',mode)};
 theme(localStorage.getItem('ourspace-theme')||'Light');
 function panel(title,...items){
+  const docked=['Locked chat','Customise','Settings','Spin the Wheel'].includes(title)||
+    items.some(n=>n?.matches?.('.accountView,.profileEditor'));
+  $('sheet').classList.toggle('sideSheet',docked);
+  if(docked&&matchMedia('(min-width:1100px)').matches&&!document.querySelector('main.details'))$('tools').click();
   $('title').textContent=title;
   if(items.some(n=>n?.matches?.('.grid.collection')))$('title').append(items.shift());
   $('body').replaceChildren(...items);
@@ -32,7 +36,7 @@ $('close').onclick=close;
 $('sheet').addEventListener('click',e=>{
  const menu=$('body').querySelector('.messageMenu');
  if(menu&&(e.target===menu||e.target===$('body')||e.target===$('sheet'))){close();return}
- if(e.target!==$('sheet')||!$('body').querySelector('.grid.collection,.fileChoices,.customTabs'))return;
+ if(e.target!==$('sheet')||!($('sheet').matches('.sideSheet')&&matchMedia('(min-width:1100px)').matches)&&!$('body').querySelector('.grid.collection,.fileChoices,.customTabs'))return;
  const r=$('sheet').getBoundingClientRect();
  if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close();
 });

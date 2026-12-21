@@ -286,7 +286,8 @@ main #shade,main #openList,main #hideList{display:none}
 @media(max-width:380px){#composer #camera{display:none}}
 
 /* Relationship header and album */
-main{--left:24%;--right:28%;--tint:color-mix(in srgb,var(--brand) 7%,var(--panel));--washline:color-mix(in srgb,var(--brand) 13%,var(--rule));--band:58px;--portrait:76px}
+:root{--details-width:28%}
+main{--left:24%;--right:var(--details-width);--tint:color-mix(in srgb,var(--brand) 7%,var(--panel));--washline:color-mix(in srgb,var(--brand) 13%,var(--rule));--band:58px;--portrait:76px}
 [data-mode=Light] main{--panel:#fffcfc;--canvas:#fff6f8;--chip:#f4edf0;--brand:#a13d66;--sent:#b34873;--text:#472f3a;--muted:#806572;--rule:#efdee5;--active:#fae3eb}
 [data-mode=Dark] main{--panel:#18221f;--canvas:#101815;--chip:#273630;--rule:#30403b;--muted:#a4b8af}
 #rail{background:var(--panel);border-right:1px solid var(--rule);padding:16px}
@@ -1179,3 +1180,18 @@ main.details #details:has(>.sideMedia){padding:0;overflow:hidden;display:flex;ga
 }
 #details .sideMedia .collection button.mediaTile>.tile{position:absolute;inset:0;height:100%;max-height:none}
 #details .sideMedia .collection .mediaTile img{position:absolute;inset:0;width:100%;height:100%;max-height:none;object-fit:cover;border-radius:0}
+
+@media (min-width:1100px){
+ body:has(main.details) #sheet.sideSheet[open]{
+  position:fixed;inset:0 0 0 auto;margin:0;width:var(--details-width);
+  max-width:none;min-width:0;height:100dvh;max-height:100dvh;
+  border-radius:0;border-left:1px solid var(--line);box-shadow:none;
+  overflow:auto;overscroll-behavior:contain;animation:none
+ }
+ body:has(main.details) #sheet.sideSheet::backdrop{background:transparent;backdrop-filter:none}
+ #sheet.sideSheet #body{min-width:0;grid-template-columns:minmax(0,1fr)}
+ #sheet.sideSheet :is(.wheelPage,.customTabs,.customActions,.pinGate,.accountView,.apkPrefs,.profileEditor){min-width:0;max-width:100%}
+ #sheet.sideSheet .customTabs button{font-size:14px;overflow-wrap:anywhere}
+ #sheet.sideSheet .customActions{flex-wrap:wrap}
+ #sheet.sideSheet .customActions button{flex-basis:70px}
+}
