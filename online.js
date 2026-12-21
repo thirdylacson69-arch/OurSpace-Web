@@ -43,7 +43,7 @@ function build({D,ref,auth,uid,peer,notice,done,db}){
   watch((locked?'lockedTyping/':'typing/')+peer,v=>{
    clearTimeout(timeout);onProfile();
    if(v?.active&&Date.now()-Number(v.updatedAt)<6000){
-    document.getElementById('presence').textContent='Typing…';
+    document.getElementById('presence').hidden=false;document.getElementById('presence').textContent='Typing…';
     timeout=setTimeout(onProfile,6000);
    }
   },callOff);

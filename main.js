@@ -1,10 +1,11 @@
-import {workspace} from './workspace.js?v=216';
+import {manilaDay,elapsed} from './clock.js?v=217';
+import {workspace} from './workspace.js?v=217';
 import {pictures,portrait,previews} from './photos.js?v=216';
 import {access} from './local.js?v=210';
-import {challenge,request,waitForApproval,storedSession} from './integration/opaque-client.mjs?v=214';
+import {challenge,request,waitForApproval,storedSession} from './integration/opaque-client.mjs?v=217';
 import {database} from './integration/opaque-database.mjs?v=214';
 import {qrCanvas} from './integration/qr-render.mjs?v=210';
-import {linked} from './online.js?v=216';
+import {linked} from './online.js?v=217';
 import {filePacket} from './media.js?v=214';
 const $=id=>document.getElementById(id);
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
@@ -62,7 +63,7 @@ function updateActivity(){
  $('avatar').classList.toggle('online',active);
  $('avatar').title=cloud?label:'Profiles';
  $('listFace').classList.toggle('online',active);
- $('presence').textContent=$('lastActive').textContent=cloud?label:'';
+ $('presence').hidden=true;$('presence').textContent=$('lastActive').textContent=cloud?label:'';
  if(cloud)activityTimer=setTimeout(updateActivity,15000);
 }
 
@@ -102,7 +103,7 @@ async function encodePhoto(file,cover){
   throw Error('Choose a smaller picture.');
  }finally{bitmap.close()}
 }
-function showGallery(){
+function showGallery(initial){
  const list=el('div',null,'collection'),tabs=el('div',null,'filters'),info=el('small');
  function select(kind,tab){
   for(const node of tabs.children)node.setAttribute('aria-pressed',String(node===tab));
@@ -118,7 +119,8 @@ function showGallery(){
   const tab=btn(label,()=>select(kind,tab));tabs.append(tab);
  }
  panel(cloud.locked?'Locked media & files':'Shared media & files',tabs,info,list,btn('Load older messages',()=>{close();cloud.older()}));
- select('',tabs.firstChild);
+ const choice=['','image','video'].includes(initial)?initial:'';
+ select(choice,tabs.children[['','image','video'].indexOf(choice)]);
 }
 async function openMedia(m,index){
  const session=cloud,serial=session?.serial,parts=pictures(m),part=parts[index];
@@ -335,7 +337,7 @@ $('spin').onclick=()=>{
   }),result,share);
 };
 function switchMode(session){
-  gallery.clear();clearViewer();cloud=session;layout.reset();$('relock').hidden=true;$('body').replaceChildren();refreshProfile();if(session)showChat();version++;rows=[];reset();$('draft').value=$('search').value='';onlyPins=false;
+  gallery.clear();clearViewer();cloud=session;clearTimeout(clockTimer);layout.reset();$('relock').hidden=true;$('body').replaceChildren();refreshProfile();if(session)showChat();version++;rows=[];reset();$('draft').value=$('search').value='';onlyPins=false;
   $('audio').hidden=$('video').hidden=!cloud;$('more').hidden=false;$('lockchat').hidden=!cloud;
   $('status').textContent=cloud?'Your partner':'On this device';render(true);
 }
@@ -383,7 +385,7 @@ async function login(){
   return;
  }
 }
-async function enterLinked({token,uid,peer}){
+async function enterLinked({token,uid,peer,anniversary}){
  if(!uid||!peer||uid===peer)throw Error('Account verification failed.');
  await storedSession('set',{token});
  let session,closed=false;
@@ -410,7 +412,7 @@ async function enterLinked({token,uid,peer}){
    return r;
  }};
  session=linked({D,ref,auth,uid,peer,notice,done:()=>finish(false)});
- cancelQR();close();switchMode(session);
+ session.anniversary=anniversary;cancelQR();close();switchMode(session);
  session.listen(data=>{if(cloud===session){rows=data;render()}},()=>{if(cloud===session)refreshProfile()},()=>{if(cloud===session)exitPrivate()});
 }
 async function restore(){
@@ -475,7 +477,7 @@ $('menu').onclick=()=>{
   panel('OurSpace',el('strong','Appearance'),modes,cloud?btn('Profiles',profiles):btn('Local files',album),...(cloud?[btn('Chat appearance',customize),btn(cloud.locked?'Locked media & files':'Shared media & files',showGallery),btn(cloud.locked?'Lock & exit':'Locked chat',()=>{close();$('lockchat').click()})]:[]),...(cloud?[btn('Load older messages',()=>{close();cloud.older()}),btn('Partner location',locationPanel)]:[]),cloud?btn('Sign out',async()=>{await cloud.logout();close();switchMode(null);await startLogin()}):btn('Connect OurSpace',()=>{close();return startLogin()}),el('small',cloud?'Sign out before leaving a shared device. Online messages are separate from local messages.':'Local messages and attachments are visible to anyone using this browser profile.'));
 };
 for(const id of ['audio','video'])$(id).onclick=guard(()=>cloud.start(id==='video'));
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=216',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=217',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
 const chat=document.querySelector('main');
 function route(hash){history.replaceState(null,'','#'+hash)}
 function showChat(){
@@ -494,15 +496,23 @@ function syncIcon(){$('appearance').textContent=document.documentElement.dataset
 
 $('avatar').onclick=()=>cloud?profiles():$('menu').click();
 function dateKey(){return 'ourspace-date-'+mine()}
-function today(){const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10)}
+let clockTimer;
 function counter(){
- const date=localStorage.getItem(dateKey());
- $('days').textContent=date?'♡ '+Math.round((Date.parse(today())-Date.parse(date))/86400000)+' days together':'♡ OurSpace';
- $('since').textContent=date?'Since '+new Date(date+'T12:00').toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'}):'Set your anniversary'
+ clearTimeout(clockTimer);
+ if(!cloud)return;
+ const date=localStorage.getItem(dateKey())||cloud.anniversary;
+ const value=elapsed(date,manilaDay());
+ $('days').textContent=value?.days||'OurSpace';
+ $('period').textContent=value?.period||'Set your anniversary';
+ $('since').textContent=value?.since||'Choose date';
+ clockTimer=setTimeout(counter,30000);
 }
 $('together').onclick=()=>{
- const date=el('input');date.type='date';date.max=today();date.value=localStorage.getItem(dateKey())||'';
- panel('Days together',el('small','Saved on this browser for this account.'),date,btn('Save',()=>{if(!date.reportValidity())return;localStorage.setItem(dateKey(),date.value);counter();close()},'go'))
+ const date=el('input');date.type='date';date.max=manilaDay();date.value=localStorage.getItem(dateKey())||cloud.anniversary||'';
+ panel('Days together',el('small','Use the app anniversary or choose a date for this browser.'),date,btn('Save',()=>{
+  if(!date.reportValidity()||!date.value)return;
+  localStorage.setItem(dateKey(),date.value);counter();close()
+ },'go'),btn('Use app date',()=>{localStorage.removeItem(dateKey());counter();close()}))
 };
 guard(async()=>{syncIcon();$('email').disabled=true;await restore();$('email').disabled=false;if(!cloud)await startLogin()})();
 function profiles(){

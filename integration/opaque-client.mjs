@@ -15,7 +15,7 @@ export async function request(endpoint,token,path,body={},signal,grant){
 export async function waitForApproval(endpoint,pair,signal){
  while(Date.now()<pair.expires&&!signal?.aborted){
   const result=await request(endpoint,pair.token,'consume',{},signal);
-  if(result.active)return {token:pair.token,uid:result.uid,peer:result.peer};
+  if(result.active)return {token:pair.token,uid:result.uid,peer:result.peer,anniversary:result.anniversary};
   await new Promise((resolve,reject)=>{
    const stop=()=>{clearTimeout(timer);reject(new DOMException('Cancelled','AbortError'))};
    const timer=setTimeout(()=>{signal?.removeEventListener('abort',stop);resolve()},4000);
