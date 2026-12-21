@@ -92,6 +92,7 @@ function refreshProfile(){
  updateActivity();
 
  const peer=cloud?.profiles()[1]||{};
+ if($('callFace')){portrait($('callFace'),peer);$('callName').textContent=peer.nickname||peer.displayName||peer.name||'Your partner'}
  portrait($('avatar'),peer);layout.profile(cloud?.profiles()[0]||{},peer);
  $('status').textContent=cloud?peer.nickname||'Your partner':'On this device';
 }
@@ -932,7 +933,7 @@ $('menu').onclick=()=>{
 };
 $('video').onclick=guard(()=>cloud.start(true));
 $('video').oncontextmenu=e=>{e.preventDefault();if(cloud)panel('Call',btn('Voice call',()=>{close();return cloud.start(false)}),btn('Video call',()=>{close();return cloud.start(true)}))};
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=227',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=228',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
 const chat=document.querySelector('main');
 function route(hash){history.replaceState(null,'','#'+hash)}
 function showChat(){
@@ -1072,3 +1073,21 @@ function locationPanel(){
  btn('Stop sharing and revoke access',async()=>{await session.location.revoke();info.textContent='Location access revoked.'}));
 }
 
+
+{
+ const panel=$('call'),local=$('self'),remote=$('remote');
+ const syncCall=()=>{
+  const video=v=>v.srcObject?.getVideoTracks?.().some(t=>t.readyState==='live'&&t.enabled&&!t.muted);
+  panel.classList.toggle('hasPeer',panel.open&&!!video(remote)&&remote.videoWidth>0);
+  local.hidden=!panel.open||!video(local);
+  for(const id of ['mute','cam','end','accept','share']){
+   const button=$(id);button.title=button.textContent;button.setAttribute('aria-label',button.textContent);
+   button.classList.toggle('toggled',['Unmute','Cam off','Stop sharing'].includes(button.textContent));
+  }
+ };
+ let timer;
+ new MutationObserver(()=>{clearInterval(timer);syncCall();if(panel.open)timer=setInterval(syncCall,400)}).observe(panel,{attributes:true,attributeFilter:['open']});
+ for(const v of [local,remote])v.addEventListener('playing',syncCall);
+ for(const id of ['mute','cam','share'])new MutationObserver(syncCall).observe($(id),{childList:true});
+ syncCall();
+}
