@@ -182,6 +182,14 @@ window.addEventListener('resize',syncComposer);
 $('status').onclick=()=>{if(!$('tools').matches('[aria-expanded=true]'))$('tools').click()};
 $('status').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('status').click()}};
 $('draft').addEventListener('blur',()=>cloud?.typing(false));
+// Older cached shells predate the two inline selection controls.
+for(const [id,label,where] of [['cancelSelection','←　Select messages','before'],['deleteSelected','','after']]){
+ if(!$(id)){
+  const control=el('button',label);
+  control.id=id;control.hidden=true;
+  $('stage')[where](control);
+ }
+}
 let selection=null;
 function stopSelection(){
  selection=null;
@@ -602,7 +610,7 @@ $('menu').onclick=()=>{
   panel('OurSpace',el('strong','Appearance'),modes,cloud?btn('Profiles',profiles):btn('Local files',album),...(cloud?[btn('Chat appearance',customize),btn(cloud.locked?'Locked media & files':'Shared media & files',showGallery),btn(cloud.locked?'Lock & exit':'Locked chat',()=>{close();$('lockchat').click()})]:[]),...(cloud?[btn('Load older messages',()=>{close();cloud.older()}),btn('Partner location',locationPanel)]:[]),cloud?btn('Sign out',async()=>{await cloud.logout();close();switchMode(null);await startLogin()}):btn('Connect OurSpace',()=>{close();return startLogin()}),el('small',cloud?'Sign out before leaving a shared device. Online messages are separate from local messages.':'Local messages and attachments are visible to anyone using this browser profile.'));
 };
 for(const id of ['audio','video'])$(id).onclick=guard(()=>cloud.start(id==='video'));
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=220',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=221',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
 const chat=document.querySelector('main');
 function route(hash){history.replaceState(null,'','#'+hash)}
 function showChat(){
@@ -627,7 +635,7 @@ function counter(){
  if(!cloud)return;
  const date=localStorage.getItem(dateKey())||cloud.anniversary;
  const value=elapsed(date,manilaDay());
- $('holiday').toggleAttribute('hidden',new Date().getMonth()!==11||!!cloud?.locked);
+ $('holiday')?.toggleAttribute('hidden',new Date().getMonth()!==11||!!cloud?.locked);
  $('days').textContent=value?.days?'♡ '+String(value.days).replace(/^♡\s*/,''):'OurSpace';
  $('period').textContent=value?.period||'Set your anniversary';
  $('since').textContent=value?.since||'Choose date';
@@ -675,7 +683,7 @@ function resetChannel(){
  $('body').replaceChildren();$('quote').textContent=$('title').textContent='';
  $('draft').value=$('search').value='';syncComposer();onlyPins=false;
  
- $('relock').hidden=!cloud?.locked;$('holiday').toggleAttribute('hidden',new Date().getMonth()!==11||!!cloud?.locked);layout.reset();
+ $('relock').hidden=!cloud?.locked;$('holiday')?.toggleAttribute('hidden',new Date().getMonth()!==11||!!cloud?.locked);layout.reset();
  render(true);refreshProfile();
 }
 function exitPrivate(){
