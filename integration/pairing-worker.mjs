@@ -32,8 +32,76 @@ function deviceInfo(req,time){
 }
 const loginBurst=new Map();
 const randomHex=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),v=>v.toString(16).padStart(2,'0')).join('');
+
+// Email verification: no browser session exists until the code is consumed.
+const emailOtpEnabled=env=>env.EMAIL_OTP_REQUIRED==='1';
+const emailOtpReady=env=>typeof env.EMAIL_MAIL_KEY==='string'&&env.EMAIL_MAIL_KEY.length>=32&&typeof env.EMAIL_MAIL_URL==='string'&&/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(env.EMAIL_MAIL_URL);
+const otpMac=async(key,text)=>{
+ const enc=new TextEncoder(),k=await crypto.subtle.importKey('raw',enc.encode(key),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+ return Array.from(new Uint8Array(await crypto.subtle.sign('HMAC',k,enc.encode(text))),x=>x.toString(16).padStart(2,'0')).join('');
+};
+const otpCode=()=>{
+ let n;do{n=crypto.getRandomValues(new Uint32Array(1))[0]}while(n>=4294000000);
+ return String(n%1000000).padStart(6,'0');
+};
+const sameHash=(a,b)=>{
+ if(!validHash(a)||!validHash(b))return false;
+ let d=0;for(let i=0;i<64;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0;
+};
+async function issueEmailSession({request,env,admin,uid,peer,now}){
+ const id=randomHex(16),secret=randomHex(32),sessionKey=record(id),clock=now();
+ const empty=await admin(env,'GET',sessionKey);
+ if(!empty.ok||empty.value!==null||!empty.etag)return error(503);
+ const session={uid,hash:await hash(secret),state:'active',createdAt:clock,expires:clock+30*86400000,label:'OurSpace Web',info:deviceInfo(request,clock)};
+ if(!(await admin(env,'PUT',sessionKey,session,empty.etag)).ok)return error(503);
+ return json({token:id+'.'+secret,uid,peer:peer(uid),anniversary:'2025-03-21'});
+}
+async function sendEmailCode(env,to,id,code,clock){
+ const payload=JSON.stringify({to,id,code,time:clock}),sig=await otpMac(env.EMAIL_MAIL_KEY,payload);
+ let r=await fetch(env.EMAIL_MAIL_URL,{method:'POST',redirect:'manual',signal:AbortSignal.timeout(18000),headers:{'Content-Type':'application/json'},body:JSON.stringify({payload,sig})});
+ if(r.status===302||r.status===303){
+  const link=r.headers.get('Location');await r.body?.cancel();
+  let url;try{url=new URL(link)}catch{return false}
+  if(url.protocol!=='https:'||url.hostname!=='script.googleusercontent.com'||url.username||url.password||url.port)return false;
+  r=await fetch(url.href,{method:'GET',redirect:'manual',signal:AbortSignal.timeout(12000)});
+ }
+ if(!r.ok){await r.body?.cancel();return false}
+ const value=await r.json();return value?.sent===true;
+}
+async function beginEmailOtp({request,env,admin,uid,email,now}){
+ if(!emailOtpReady(env))return error(503);
+ const clock=now(),ratePath='webEmailRate/'+uid,rate=await admin(env,'GET',ratePath);
+ if(!rate.ok||!rate.etag)return error(503);
+ const row=rate.value||{},start=Number(row.start)||0,ongoing=clock-start<3600000;
+ if(clock-(row.last||0)<60000||(ongoing&&row.count>=6))return error(429);
+ const id=randomHex(16),secret=randomHex(32),code=otpCode(),expires=clock+300000;
+ if(!(await admin(env,'PUT',ratePath,{start:ongoing?start:clock,last:clock,count:ongoing?(row.count||0)+1:1,id},rate.etag)).ok)return error(429);
+ // One live challenge per UID. Never retain the plain code or Firebase password/token.
+ const path='webEmailChallenges/'+uid;
+ const old=await admin(env,'GET',path);
+ if(!old.ok||!old.etag)return error(503);
+ if(!(await admin(env,'PUT',path,{id,secretHash:await hash(secret),codeHash:await otpMac(env.EMAIL_MAIL_KEY,'code:'+id+':'+code),expires,attempts:0,state:'pending'},old.etag)).ok)return error(409);
+ let sent=false;try{sent=await sendEmailCode(env,email,id,code,clock)}catch{}
+ if(!sent)return error(503);
+ return json({verificationRequired:true,challenge:id+'.'+secret,uid,expires});
+}
+async function verifyEmailOtp({request,env,b,admin,allowed,peer,now}){
+ if(!emailOtpEnabled(env)||!emailOtpReady(env))return error(503);
+ const m=typeof b.challenge==='string'&&b.challenge.match(/^([a-f0-9]{32})\.([a-f0-9]{64})$/);
+ if(!m||typeof b.uid!=='string'||!allowed(b.uid)||typeof b.code!=='string'||!/^\d{6}$/.test(b.code))return error(400);
+ const path='webEmailChallenges/'+b.uid,old=await admin(env,'GET',path),row=old.value;
+ if(!old.ok||!old.etag)return error(503);
+ if(!row||row.id!==m[1]||!sameHash(row.secretHash,await hash(m[2]))||row.expires<=now()||row.state!=='pending')return error(401);
+ if(row.attempts>=5)return error(429);
+ const correct=sameHash(row.codeHash,await otpMac(env.EMAIL_MAIL_KEY,'code:'+row.id+':'+b.code));
+ const next=correct?{id:row.id,state:'consumed',expires:row.expires}:{...row,attempts:row.attempts+1};
+ if(!(await admin(env,'PUT',path,next,old.etag)).ok)return error(409);
+ if(!correct)return error(next.attempts>=5?429:401);
+ return issueEmailSession({request,env,admin,uid:b.uid,peer,now});
+}
 async function emailRoute({request,path,env,b,admin,allowed,peer,now}){
  if(request.headers.get('Origin')!==ORIGIN)return error(403);
+ if(path==='/pair/email/verify')return verifyEmailOtp({request,env,b,admin,allowed,peer,now});
  if(path!=='/pair/email/login')return error(404);
  if(!env.FIREBASE_WEB_API_KEY)return error(503);
  const ip=request.headers.get('CF-Connecting-IP');
@@ -57,12 +125,8 @@ async function emailRoute({request,path,env,b,admin,allowed,peer,now}){
   }
   const user=await res.json(),uid=user.localId;
   if(!uid||!allowed(uid)||user.email?.toLowerCase()!==email||!user.idToken||user.mfaPendingCredential)return error(401);
- const id=randomHex(16),secret=randomHex(32),sessionKey=record(id);
- const empty=await admin(env,'GET',sessionKey);
- if(!empty.ok||empty.value!==null||!empty.etag)return error(503);
- const session={uid:uid,hash:await hash(secret),state:'active',createdAt:clock,expires:clock+30*86400000,label:'OurSpace Web',info:deviceInfo(request,clock)};
- if(!(await admin(env,'PUT',sessionKey,session,empty.etag)).ok)return error(503);
- return json({token:id+'.'+secret,uid:uid,peer:peer(uid)});
+ if(emailOtpEnabled(env))return beginEmailOtp({request,env,admin,uid,email:user.email,now});
+ return issueEmailSession({request,env,admin,uid,peer,now});
 }
 export function pairingHandler({admin,phone,asUser,allowed,peer=()=>null,proxy,now=Date.now}){
  return async function route(request,env){

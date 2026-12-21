@@ -888,29 +888,44 @@ function emailLogin(){
  for(const field of [email,password]){field.required=true;field.setAttribute('aria-label',field.placeholder)}
  msg.setAttribute('role','status');
  const controller=new AbortController();
- $('sheet').addEventListener('close',()=>{controller.abort();password.value=''}, {once:true});
- let busy=false;
+ $('sheet').addEventListener('close',()=>{controller.abort();password.value='';code.value='';pending=null}, {once:true});
+ let busy=false,pending=null;
  const submit=btn('Log in',go,'go');
+ const code=el('input');code.type='text';code.inputMode='numeric';code.autocomplete='one-time-code';code.maxLength=6;code.placeholder='6-digit code';code.setAttribute('aria-label','Email verification code');
+ const verify=btn('Verify code',go,'go'),restart=btn('Use email and password again',()=>{controller.abort();code.value='';pending=null;emailLogin()});
  const qr=btn('Back to QR code',close);
  async function api(action,body){
   const res=await fetch(endpoint+'/pair/email/'+action,{method:'POST',redirect:'error',cache:'no-store',
     signal:controller.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   if(!res.ok)throw Error(res.status===429?'Too many attempts. Wait before trying again.':
-   res.status>=500?'Email sign-in unavailable. Try QR login.':'Check your email and password.');
+   res.status>=500?'Email sign-in unavailable. Try QR login.':action==='verify'?'Incorrect, expired or already used code.':'Check your email and password.');
   return res.json()
  }
 
  async function go(){
-  if(busy||!email.reportValidity()||!password.reportValidity())return;
-  busy=submit.disabled=email.disabled=password.disabled=true;
-  msg.textContent='Signing in…';
+  if(busy)return;
+  if(!pending&&(!email.reportValidity()||!password.reportValidity()))return;
+  if(pending&&!/^\d{6}$/.test(code.value.trim())){msg.textContent='Enter the 6-digit code.';code.focus();return}
+  if(pending&&Date.now()>=pending.expires){msg.textContent='Code expired. Start again.';return}
+  busy=submit.disabled=email.disabled=password.disabled=verify.disabled=code.disabled=restart.disabled=true;
+  msg.textContent=pending?'Verifying…':'Signing in…';
   try{
-   const session=await api('login',{email:email.value.trim(),password:password.value});
-   if(!controller.signal.aborted&&$('sheet').open)await enterLinked(session);
-  }catch(e){if(!controller.signal.aborted)msg.textContent=e instanceof TypeError?'Check your connection and try again.':e.message}
-  finally{password.value='';busy=submit.disabled=email.disabled=password.disabled=false}
+   const session=pending?await api('verify',{uid:pending.uid,challenge:pending.challenge,code:code.value.trim()}):
+    await api('login',{email:email.value.trim(),password:password.value});
+   if(controller.signal.aborted||!$('sheet').open)return;
+   if(session.verificationRequired){
+    if(typeof session.challenge!=='string'||!session.uid||!Number.isFinite(session.expires))throw Error('Verification unavailable. Try again.');
+    pending=session;password.value='';
+    form.replaceChildren(el('h2','Check your email'),el('p','Enter the six-digit code sent to your OurSpace email. It expires in 5 minutes.'),field('Verification code',code),verify,msg,restart,qr);
+    msg.textContent='Code sent. Check your inbox or spam.';code.disabled=false;code.focus();return;
+   }
+   await enterLinked(session);
+  }catch(e){
+   if(!controller.signal.aborted)msg.textContent=e instanceof TypeError?'Check your connection and try again.':e.message;
+  }
+  finally{password.value='';code.value='';busy=submit.disabled=email.disabled=password.disabled=verify.disabled=code.disabled=restart.disabled=false}
  }
- for(const f of [email,password])f.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();go()}};
+ for(const f of [email,password,code])f.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();go()}};
  const form=el('div',null,'credentials');
  const field=(title,input)=>{const label=el('label',title);label.append(input);return label};
  const show=el('input'),toggle=el('label',null,'reveal');
@@ -1063,7 +1078,7 @@ $('menu').onclick=()=>{
 };
 $('video').onclick=guard(()=>cloud.start(true));
 $('video').oncontextmenu=e=>{e.preventDefault();if(cloud)panel('Call',btn('Voice call',()=>{close();return cloud.start(false)}),btn('Video call',()=>{close();return cloud.start(true)}))};
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=242',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=243',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
 const chat=document.querySelector('main');
 function route(hash){history.replaceState(null,'','#'+hash)}
 function showChat(){
