@@ -8,7 +8,7 @@ import {access} from './local.js?v=210';
 import {challenge,request,waitForApproval,storedSession,validSessionToken} from './integration/opaque-client.mjs?v=242';
 import {database} from './integration/opaque-database.mjs?v=242';
 import {qrCanvas} from './integration/qr-render.mjs?v=210';
-import {linked} from './online.js?v=241';
+import {linked} from './online.js?v=244';
 import {filePacket} from './media.js?v=214';
 const callNodes=new Map(Array.from(document.querySelectorAll('#call,#call [id]'),el=>[el.id,el]));
 const $=id=>callNodes.get(id)||document.getElementById(id);
@@ -42,8 +42,14 @@ $('sheet').addEventListener('click',e=>{
 });
 function unpack(raw){
   const text=String(raw||'');
-  try{const p=JSON.parse(text);if(p?.ourspace_reply_v===1&&typeof p.text==='string')return {text:p.text,quoted:String(p.replyToText||'')}}catch{}
+  try{const p=JSON.parse(text);if(p?.ourspace_reply_v===1&&typeof p.text==='string')return {text:p.text,quoted:typeof p.replyToText==='string'?p.replyToText:'',replyId:typeof p.replyToId==='string'?p.replyToId:'',replySender:typeof p.replyToSender==='string'?p.replyToSender:'',replyEnvelope:true}}catch{}
   return {text};
+}
+function replyInfo(m,message=unpack(m.text)){
+  const id=message.replyId||(typeof m.replyToId==='string'?m.replyToId:'');
+  const sender=message.replySender||(typeof m.replyToSender==='string'?m.replyToSender:'');
+  const quoted=message.quoted||(typeof m.replyToText==='string'?m.replyToText:'');
+  return message.replyEnvelope||id||quoted?{id,sender,quoted}:null;
 }
 function describe(m){
   const packet=filePacket(m.text);if(packet)return packet.name;
@@ -438,6 +444,71 @@ function momentCards(m,parts){
  }
  return group;
 }
+// Match the APK: sender caption, independent quoted bubble, then the actual message.
+// The quote is never a selectable message, a receipt, or a second copy of a DB row.
+let replyJumpGeneration=0;
+async function jumpToReply(id){
+ if(!id||selection)return;
+ const generation=++replyJumpGeneration,session=cloud,serial=session?.serial,deadline=Date.now()+30000;
+ const current=()=>generation===replyJumpGeneration&&cloud===session&&session?.serial===serial&&!selection;
+ const find=() => Array.from($('feed').querySelectorAll('[data-message-id]')).find(n=>n.dataset.messageId===id);
+ if(onlyPins||$('search').value){onlyPins=false;$('search').value='';render()}
+ let node=find();
+ for(let pages=0;!node&&session&&current()&&Date.now()<deadline&&pages<20;pages++){
+  if(session.isMessageDeleted?.(id)||!await session.older())break;
+  if(!current())return;
+  node=find();
+ }
+ if(!current())return;
+ if(!node){notice(session?.isMessageDeleted?.(id)?'Message deleted':'Original message is unavailable.');return}
+ node.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+ node.classList.remove('replyTarget');void node.offsetWidth;node.classList.add('replyTarget');
+ setTimeout(()=>node.classList.remove('replyTarget'),1800);
+}
+function replyContext(m,info,original,face){
+ const own=m.sender===mine(),originalSender=original?.sender||info.sender;
+ const originalIsMine=originalSender===mine(),self=!!originalSender&&originalSender===m.sender;
+ const deleted=!!info.id&&!!(cloud?.isMessageDeleted?.(info.id)||original?.deleted);
+ const caption=own?(self?'You replied to yourself':'You replied to your partner'):
+  (self?'Partner replied to themselves':originalIsMine?'Partner replied to you':'Partner replied');
+ const group=el('div',null,'replyContext'+(own?' outgoing':''));
+ group.append(el('span','↩ '+caption,'replyCaption'));
+ let preview=el('span',null,'replyQuote'+(originalIsMine?' originalMine':''));
+ const quotedText=unpack(info.quoted).text,quotedFile=filePacket(info.quoted);
+ const value=deleted?'Message deleted':quotedFile?'File · '+quotedFile.name:
+  /^\[\[ourspace_sticker:v1:\d{2,3}\]\]$/.test(quotedText)?'Sticker':quotedText||(original?describe(original):'Message');
+ if(face)setFace(preview,face);
+ if(!deleted&&!cloud?.locked&&original&&[11,12,13].includes(+original.bubbleStyle))preview.dataset.skin=original.bubbleStyle;
+ preview.append(el('span',value,'replyText'));
+ if(!deleted&&original){
+  const text=unpack(original.text).text,sticker=text.match(/^\[\[ourspace_sticker:v1:(\d{2,3})\]\]$/),parts=pictures(original);
+  if(sticker&&Number(sticker[1])<142){
+   preview=el('span',null,'replySticker');const image=el('img');
+   image.src='art/'+String(+sticker[1]).padStart(2,'0')+'.webp';image.alt='Quoted sticker';image.width=92;image.height=92;preview.append(image);
+  }else if(parts[0]?.type==='voice'){
+   preview=el('span',null,'replyVoice'+(originalIsMine?' originalMine':''));
+   const bars=el('span',null,'replyVoiceBars');
+   for(let i=0;i<18;i++){const bar=el('i');bar.style.height=(7+(i*13%19))+'px';bars.append(bar)}
+   const seconds=Math.max(0,Math.floor(Number(original.duration||parts[0].duration)||0));
+   preview.append(el('span','▶','replyPlay'),bars,el('span',seconds?Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0'):'Voice','replyDuration'));
+   preview.setAttribute('aria-label','Quoted voice message');
+  }else if(cloud&&parts.length&&['image','video'].includes(parts[0].type)){
+   const tile=gallery.tiles(original,'visual').firstElementChild;
+   if(tile){tile.onclick=null;preview=el('span',null,'replyMedia');preview.append(tile);if(parts[0].type==='video')preview.append(el('span','▶','replyVideoPlay'))}
+  }else if(original.file&&/^image\/(jpeg|png|webp|gif)$/.test(original.file.type)){
+   preview=el('span',null,'replyMedia');const image=el('img');
+   image.src=URL.createObjectURL(original.file);urls.push(image.src);image.alt='Quoted photo';preview.append(image);
+  }
+ }
+ group.append(preview);
+ if(info.id&&!selection&&!deleted){
+  group.tabIndex=0;group.setAttribute('role','button');
+  group.setAttribute('aria-label',caption+': '+value+'. Go to original message');
+  group.onclick=guard(()=>jumpToReply(info.id));
+  group.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();group.click()}};
+ }
+ return group;
+}
 function render(bottom=false){
   gallery.reset();
 
@@ -447,10 +518,12 @@ function render(bottom=false){
   const anchorTop=anchor&&anchor.getBoundingClientRect().top;
   urls.forEach(u=>URL.revokeObjectURL(u));urls=[];
   const list=document.createDocumentFragment(),q=$('search').value.toLowerCase();
+  const messagesById=new Map(rows.filter(m=>m.id!=null).map(m=>[String(m.id),m]));
   let lastDay,previous;
   const face=Number(localStorage.getItem(fontKey()))||0;
   for(const m of rows){
     if(onlyPins&&!m.pin||!describe(m).toLowerCase().includes(q))continue;
+    const message=unpack(m.text),replyData=replyInfo(m,message);
     const call=callInfo(m.text),packet=filePacket(m.text);
     const b=btn('',e=>{
      if(packet&&cloud)return downloadDocument(m,b);
@@ -477,7 +550,7 @@ function render(bottom=false){
     b.dataset.messageId=String(m.id);
     if((!m.type||m.type==='text')&&face)setFace(b,face);
     if((!m.type||m.type==='text')&&[11,12,13].includes(+m.bubbleStyle))b.dataset.skin=m.bubbleStyle;
-    if(previous&&previous.sender===m.sender&&m.timestamp-previous.timestamp<120000&&!unpack(m.text).quoted)b.classList.add('continued');
+    if(previous&&previous.sender===m.sender&&m.timestamp-previous.timestamp<120000&&!replyData)b.classList.add('continued');
     previous=m;
     if(!selection){
      let press,origin,opened=false;
@@ -502,8 +575,8 @@ function render(bottom=false){
     let start;
     if(!selection)b.ontouchstart=e=>{start=e.touches.length===1?e.touches[0]:null};
     if(!selection)b.ontouchend=e=>{const end=e.changedTouches[0];if(!$('sheet').open&&start&&end.clientX-start.clientX>65&&Math.abs(end.clientY-start.clientY)<28&&!m.text.startsWith('☎')){e.preventDefault();compose(m,false)}};
-    const {text,quoted}=unpack(m.text);
-    if(quoted)b.append(el('small','↳ '+quoted.slice(0,130)));
+    const {text}=message;
+    if(replyData)b.classList.add('replyMessage');
     if(m.pin)b.append(el('small','Pinned'));
     const art=text.match(/^\[\[ourspace_sticker:v1:(\d{2,3})\]\]$/);
     const card=spinCard(text,m.timestamp);
@@ -531,6 +604,7 @@ function render(bottom=false){
     if(receipt&&m.timestamp)b.lastChild.dataset.delivery=receipt.slice(3);
     const reacts=Object.values(m.reactions||{}).filter(x=>typeof x==='string').slice(0,2).join('');
     if(reacts)b.append(el('span',reacts,'react'));
+    if(replyData)list.append(replyContext(m,replyData,messagesById.get(replyData.id),face));
     list.append(b);
   }
   if(!list.childNodes.length){
@@ -556,10 +630,10 @@ async function send(text,file,files,caption,standalone=false){
   
   const msg={text,sender:mine(),timestamp:Date.now()};
   if(file)msg.file=file;
-  if(!standalone&&reply)msg.text=JSON.stringify({ourspace_reply_v:1,text,replyToId:reply.id,replyToSender:reply.sender,replyToText:describe(reply).slice(0,130)});
+  if(!standalone&&reply)msg.text=JSON.stringify({ourspace_reply_v:1,text,replyToId:reply.id,replyToSender:reply.sender,replyToText:describe(reply).replace(/\s+/g,' ').slice(0,200)});
   if(cloud){
    if(files){msg.files=files;msg.caption=caption}
-   if(reply&&file)msg.reply=JSON.parse(msg.text);
+   if(!standalone&&reply&&(file||files?.length))msg.reply=JSON.parse(msg.text);
    await session.send(msg);
    if(session!==cloud||serial!==session.serial)return;
   }
@@ -640,7 +714,7 @@ $('composer').onsubmit=guard(async e=>{
     if(editing){
       if(Date.now()-editing.timestamp>=600000)throw Error('The edit window has closed.');
       const message=unpack(editing.text);
-      const encoded=message.quoted?JSON.stringify({...JSON.parse(editing.text),text:t}):t;
+      const encoded=message.replyEnvelope?JSON.stringify({...JSON.parse(editing.text),text:t}):t;
       if(cloud)await cloud.editMessage(editing,encoded);else await save({...editing,text:encoded});reset();
     }else await send(t);
     d.value='';syncComposer();
@@ -1078,7 +1152,7 @@ $('menu').onclick=()=>{
 };
 $('video').onclick=guard(()=>cloud.start(true));
 $('video').oncontextmenu=e=>{e.preventDefault();if(cloud)panel('Call',btn('Voice call',()=>{close();return cloud.start(false)}),btn('Video call',()=>{close();return cloud.start(true)}))};
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=243',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=244',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
 const chat=document.querySelector('main');
 function route(hash){history.replaceState(null,'','#'+hash)}
 function showChat(){

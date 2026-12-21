@@ -52,12 +52,13 @@ function build({D,ref,auth,uid,peer,notice,done,db}){
   subscribe();
  }
  const stamp=D.serverTimestamp, pinPath=()=>locked?'lockedPinnedMessages':'pinnedMessages',editPath=()=>locked?'lockedMessageEdits':'messageEdits';
- let loadEarlier=async()=>false;
+ let loadEarlier=async()=>false,isMessageDeleted=()=>false;
  function subscribe(){
   channelOff.forEach(stop=>stop());channelOff=[];rows=[];
   const activeGroup=channelOff,start=serial;
   let data={},pins={},deleted={},more=false,pending=false,ready=false;
   const live=()=>channelOff===activeGroup&&start===serial;
+   isMessageDeleted=id=>live()&&(!!deleted[id]||data[id]?.deleted===true);
   const draw=()=>{if(channelOff!==activeGroup)return;rows=Object.entries(data).filter(([id,m])=>!deleted[id]&&!m?.deleted&&(typeof m?.text==='string'||m?.mediaId||m?.audioId||m?.media)).map(([id,m])=>({...m,text:typeof m.text==='string'?m.text:'',id,pin:!!pins[id]})).sort((a,b)=>a.timestamp-b.timestamp);renderRows(rows)};
   watch(D.query(ref(scope),D.orderByKey(),D.limitToLast(limit)),v=>{
    if(!live())return;
@@ -133,6 +134,7 @@ function build({D,ref,auth,uid,peer,notice,done,db}){
   async unlock(pin,confirm){const start=serial;await vault.open(pin,confirm);if(start!==serial){vault.close();throw Error("Session changed.")}locked=true;scope='lockedMessages';limit=150;channels()},
   lock(){vault.close();locked=false;scope='messages';limit=150;channels()},
   older(){return loadEarlier()},
+   isMessageDeleted(id){return isMessageDeleted(id)},
   async asset(m,index,preview){
    if(locked)return vault.asset(m,index,preview);
    const r=await auth.link('/media/asset',JSON.stringify({id:m.id,index,preview}));

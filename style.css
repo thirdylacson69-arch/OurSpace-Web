@@ -1195,3 +1195,50 @@ main.details #details:has(>.sideMedia){padding:0;overflow:hidden;display:flex;ga
  #sheet.sideSheet .customActions{flex-wrap:wrap}
  #sheet.sideSheet .customActions button{flex-basis:70px}
 }
+
+/* APK reply layout: caption and original quote sit above an independent reply. */
+#feed .replyContext{
+ display:flex;flex-direction:column;align-items:flex-start;width:fit-content;max-width:min(75%,520px);
+ margin:7px 0 -3px;position:relative;gap:0;min-width:0;overflow-wrap:anywhere;
+}
+#feed .replyContext.outgoing{align-items:flex-end;margin-left:auto}
+#feed .replyContext[role=button]{cursor:pointer;touch-action:pan-y}
+#feed .replyContext:focus-visible{outline:2px solid var(--brand);outline-offset:3px;border-radius:15px}
+#feed .replyCaption{display:block;padding:5px 2px;font-size:11px;line-height:1.25;color:var(--muted);font-weight:400;max-width:100%}
+#feed .replyQuote{
+ position:relative;display:block;max-width:100%;width:fit-content;padding:10px 12px;
+ background:#a5b48b;color:#344129;border-radius:20px;font-size:14px;line-height:1.25;
+ white-space:pre-wrap;text-align:left;overflow-wrap:anywhere;
+}
+#feed .replyQuote.originalMine{background:#f5c3d0;color:#513b46}
+[data-mode=Dark] #feed .replyQuote,[data-mode=OLED] #feed .replyQuote{background:var(--chip);color:var(--text)}
+[data-mode=Dark] #feed .replyQuote.originalMine,[data-mode=OLED] #feed .replyQuote.originalMine{background:var(--sent);color:#fff}
+body:has(#relock:not([hidden])) #feed .replyQuote{background:#151a1d;color:#f4f4f3}
+body:has(#relock:not([hidden])) #feed .replyQuote.originalMine{background:#ff514b;color:#f4f4f3}
+#feed .replyText{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+#feed .replyQuote[data-skin="11"]{--quote-fill:#ffd6bd;--quote-frame:url(frame11.webp);--quote-gutter:42px}
+#feed .replyQuote[data-skin="12"]{--quote-fill:#e2f1fc;--quote-frame:url(frame12.webp);--quote-gutter:47px}
+#feed .replyQuote[data-skin="13"]{--quote-fill:#ffefc5;--quote-frame:url(frame13.webp);--quote-gutter:51px}
+#feed .replyQuote[data-skin]{background:var(--quote-fill);color:#231b19;border:1.5px solid #472718;border-radius:18px;padding-inline:var(--quote-gutter) 12px}
+#feed .replyQuote.originalMine[data-skin]{padding-inline:12px var(--quote-gutter)}
+#feed .replyQuote[data-skin]::after{content:'';position:absolute;left:-6px;bottom:-2px;width:calc(var(--quote-gutter) + 1px);height:calc(100% + 6px);max-height:56px;pointer-events:none;background:var(--quote-frame) no-repeat right bottom/contain;transform:scaleX(-1)}
+#feed .replyQuote.originalMine[data-skin]::after{left:auto;right:-6px;transform:none}
+#feed .replySticker{display:block;max-width:100%;opacity:.72}
+#feed .replySticker img{width:92px;height:92px;object-fit:contain;border-radius:0}
+#feed .replyMedia{position:relative;display:block;width:184px;max-width:100%;border-radius:18px;overflow:hidden;background:var(--chip);height:128px}
+#feed .replyMedia .tile,#feed .replyMedia>img{height:100%;width:100%;min-width:0;max-width:none;max-height:none;aspect-ratio:auto;border:0;border-radius:0;pointer-events:none;object-fit:cover}
+#feed .replyMedia .tile img{opacity:.76;object-fit:cover}
+#feed .replyMedia .tile.video::after{display:none}
+#feed .replyVideoPlay{display:grid;place-items:center;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:44px;height:44px;border-radius:50%;background:#0008;color:#fff;font-size:22px;pointer-events:none}
+#feed .replyVoice{display:flex;align-items:center;gap:8px;background:#f0f4ea;color:#344129;border-radius:18px;padding:9px 12px;min-height:40px;max-width:100%;font-size:12px}
+#feed .replyVoice.originalMine{background:#ffe9f0;color:#513b46}
+[data-mode=Dark] #feed .replyVoice,[data-mode=OLED] #feed .replyVoice{background:var(--chip);color:var(--text)}
+[data-mode=Dark] #feed .replyVoice.originalMine,[data-mode=OLED] #feed .replyVoice.originalMine{background:var(--sent);color:#fff}
+#feed .replyVoiceBars{display:flex;gap:2px;align-items:center;height:26px;min-width:0;overflow:hidden}
+#feed .replyVoiceBars i{display:block;width:2px;flex:0 0 2px;border-radius:3px;background:currentColor;opacity:.68}
+#feed .replyDuration{white-space:nowrap}
+#feed .replyContext:has(.replyMedia,.replySticker,.replyVoice){margin-bottom:-6px}
+#feed .bubble.replyMessage{margin-top:1px!important;position:relative}
+.selecting #feed .replyContext{pointer-events:none}
+#feed .replyTarget{outline:2px solid var(--brand);outline-offset:3px}
+@media(max-width:590px){#feed .replyContext{max-width:85%}}
