@@ -47,9 +47,14 @@ async function emailRoute({request,path,env,b,admin,allowed,peer,now}){
   const email=typeof b.email==='string'?b.email.trim().toLowerCase():'';
   if(!email||email.length>254||!email.includes("@")||typeof b.password!=='string'||!b.password||b.password.length>4096)return error(401);
   const res=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key='+encodeURIComponent(env.FIREBASE_WEB_API_KEY.trim()),{
-   method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password:b.password,returnSecureToken:true})
+   method:'POST',redirect:'manual',signal:AbortSignal.timeout(12000),headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password:b.password,returnSecureToken:true})
   });
-  if(!res.ok)return error(res.status===429?429:401);
+  if(!res.ok){
+   const status=res.status;
+   if(status!==400&&status!==401&&status!==429)console.warn('pair-email provider status '+status);
+   await res.body?.cancel();
+   return error(status===429?429:status===400||status===401?401:503);
+  }
   const user=await res.json(),uid=user.localId;
   if(!uid||!allowed(uid)||user.email?.toLowerCase()!==email||!user.idToken||user.mfaPendingCredential)return error(401);
  const id=randomHex(16),secret=randomHex(32),sessionKey=record(id);
