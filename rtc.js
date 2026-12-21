@@ -1,4 +1,45 @@
-const $=id=>document.getElementById(id);
+const callNodes=new Map(Array.from(document.querySelectorAll('#call,#call [id]'),el=>[el.id,el]));
+const $=id=>callNodes.get(id)||document.getElementById(id);
+const callPanel=$('call'),home=callPanel.parentNode;
+const back=document.createElement('button'),mini=document.createElement('button');
+back.type=mini.type='button';back.id='returnCall';mini.id='minCall';
+back.textContent='Return to call';mini.textContent='Back to chat';back.hidden=mini.hidden=true;
+document.body.append(back);callPanel.append(mini);
+let popup=null;
+function restore(){
+ const child=popup;popup=null;
+ back.hidden=mini.hidden=true;
+ callPanel.classList.remove('parked');
+ callPanel.close();
+ if(callPanel.ownerDocument!==document)home.append(callPanel);
+ if(child&&!child.closed)child.close();
+}
+function separate(privateChat){
+ if(popup&&!popup.closed){popup.focus();return}
+ let child;
+ try{
+  if(!privateChat||window.innerWidth>=850){
+   child=window.open('','_blank','popup=yes,width='+Math.min(screen.availWidth,1338)+',height='+Math.min(screen.availHeight,713)+',resizable=yes');
+  }
+  if(child){
+   const doc=child.document;
+   doc.title='OurSpace · Call';
+   for(const link of document.querySelectorAll('link[rel="stylesheet"],link[rel="icon"]')){
+    const clone=link.cloneNode(true);clone.href=link.href;doc.head.append(clone);
+   }
+   doc.body.style.background='#15131d';
+   callPanel.close();doc.body.append(callPanel);
+   popup=child;mini.hidden=true;back.hidden=false;
+   child.addEventListener('pagehide',()=>{if(popup===child){popup=null;$('end').click()}},{once:true});
+   callPanel.showModal();child.focus();return;
+  }
+ }catch{popup=null;if(callPanel.ownerDocument!==document){callPanel.close();home.append(callPanel)}child?.close()}
+ mini.hidden=false;if(!callPanel.open)callPanel.showModal();
+}
+mini.onclick=()=>{callPanel.close();callPanel.classList.add('parked');callPanel.show();back.hidden=false};
+back.onclick=()=>{if(popup&&!popup.closed){popup.focus();return}callPanel.close();callPanel.classList.remove('parked');callPanel.showModal();back.hidden=true};
+window.addEventListener('pagehide',()=>{if(popup)restore()});
+
 function sessionId(){
   const t=Date.now().toString(16).padStart(12,'0');
   return t.slice(0,8)+'-'+t.slice(8)+'-7'+crypto.randomUUID().slice(15);
@@ -86,7 +127,7 @@ export function calls({D,ref,uid,peer,watch,notice,relay,channel='calls'}){
     s?.pc?.close();
     for(const stream of [s?.stream,s?.screen])stream?.getTracks().forEach(t=>t.stop());
     $('remote').srcObject=$('self').srcObject=null;
-    modal.close();
+    restore();
   }
   function patch(s,changes){
     return D.runTransaction(path,v=>{
@@ -113,7 +154,7 @@ export function calls({D,ref,uid,peer,watch,notice,relay,channel='calls'}){
     $('accept').hidden=!incoming;$('end').textContent=incoming?'Decline':'End';
     $('state').textContent=incoming?'Incoming '+(video?'video':'voice')+' call':'Preparing call…';
     $('mute').textContent='Mute';$('cam').textContent='Camera';$('share').textContent='Share';
-    controls(false);modal.showModal();
+    controls(false);if(incoming)modal.showModal();else separate(channel==='lockedCalls');
     s.timer=setTimeout(()=>{if(active===s)end()},60000);
     return s;
   }
@@ -161,7 +202,7 @@ export function calls({D,ref,uid,peer,watch,notice,relay,channel='calls'}){
   }
   async function start(video){
     if(!peer||peer===uid)throw Error('Sign in with your partner UID to enable calls.');
-    if(active||disposed)return;
+    if(active){back.click();return}if(disposed)return;
     const s=open(sessionId(),false,video);
     try{
       if(!await setup(s))return;
@@ -207,7 +248,7 @@ export function calls({D,ref,uid,peer,watch,notice,relay,channel='calls'}){
   }
   $('accept').onclick=async()=>{
     const s=active;if(!s?.incoming||s.answering)return;
-    s.answering=true;$('accept').hidden=true;
+    s.answering=true;$('accept').hidden=true;separate(channel==='lockedCalls');
     try{
       if(!await setup(s))return;
       await s.pc.setRemoteDescription(JSON.parse(latest.offer));
@@ -228,7 +269,7 @@ export function calls({D,ref,uid,peer,watch,notice,relay,channel='calls'}){
     const s=active;
     try{
       if(s.screen){s.screen.getTracks().forEach(t=>t.stop());await s.restore();return}
-      const stream=await navigator.mediaDevices.getDisplayMedia({video:true,audio:false});
+      const stream=await modal.ownerDocument.defaultView.navigator.mediaDevices.getDisplayMedia({video:true,audio:false});
       if(s!==active){stream.getTracks().forEach(t=>t.stop());return}
       s.screen=stream;const sender=s.pc.getSenders().find(x=>x.track?.kind==='video');
       const track=stream.getVideoTracks()[0];

@@ -8,9 +8,10 @@ import {access} from './local.js?v=210';
 import {challenge,request,waitForApproval,storedSession} from './integration/opaque-client.mjs?v=217';
 import {database} from './integration/opaque-database.mjs?v=214';
 import {qrCanvas} from './integration/qr-render.mjs?v=210';
-import {linked} from './online.js?v=224';
+import {linked} from './online.js?v=230';
 import {filePacket} from './media.js?v=214';
-const $=id=>document.getElementById(id);
+const callNodes=new Map(Array.from(document.querySelectorAll('#call,#call [id]'),el=>[el.id,el]));
+const $=id=>callNodes.get(id)||document.getElementById(id);
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
 const notice=t=>($('signin').hidden?$('notice'):$('loginError')).textContent=t;
 const guard=fn=>async e=>{try{await fn(e)}catch(error){$('sheet').close();notice(error.message||'Action failed. Please retry.')}};
@@ -218,7 +219,7 @@ function markVisible(){
  const session=cloud,locked=session?.locked;
  if(!session)return;
  seenTimer=setTimeout(()=>{
-  if(cloud!==session||document.hidden||!document.hasFocus()||session.locked!==locked||$('sheet').open||$('call').open)return;
+  if(cloud!==session||document.hidden||!document.hasFocus()||session.locked!==locked||$('sheet').open||($('call').open&&$('call').ownerDocument===document&&!$('call').classList.contains('parked')))return;
   const bounds=$('feed').getBoundingClientRect(),ids=[];
   for(const node of $('feed').querySelectorAll('[data-unseen]')){
    const rect=node.getBoundingClientRect();
@@ -290,7 +291,7 @@ function beginSelection(m){
 }
 $('cancelSelection').onclick=()=>{stopSelection();render()};
 document.addEventListener('keydown',e=>{
- if(e.key==='Escape'&&selection&&!$('sheet').open&&!$('call').open)$('cancelSelection').click()
+ if(e.key==='Escape'&&selection&&!$('sheet').open&&!($('call').open&&$('call').ownerDocument===document&&!$('call').classList.contains('parked')))$('cancelSelection').click()
 });
 $('deleteSelected').onclick=async()=>{
  const job=selection;
@@ -933,7 +934,7 @@ $('menu').onclick=()=>{
 };
 $('video').onclick=guard(()=>cloud.start(true));
 $('video').oncontextmenu=e=>{e.preventDefault();if(cloud)panel('Call',btn('Voice call',()=>{close();return cloud.start(false)}),btn('Video call',()=>{close();return cloud.start(true)}))};
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=229',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=230',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
 const chat=document.querySelector('main');
 function route(hash){history.replaceState(null,'','#'+hash)}
 function showChat(){
@@ -1135,7 +1136,7 @@ function locationPanel(){
  local.onlostpointercapture=local.onpointercancel=local.onpointerup=e=>{if(drag?.id===e.pointerId)drag=null};
  new ResizeObserver(()=>{if(panel.open&&pos&&!local.hidden)place(pos.x,pos.y)}).observe(panel);
  panel.addEventListener('pointerdown',e=>{if(!menu.contains(e.target)&&!more.contains(e.target))expanded(false)});
- new MutationObserver(()=>{clearInterval(timer);drag=pos=null;remote.muted=false;expanded(false);local.style.left=local.style.top='';syncCall();if(panel.open)timer=setInterval(syncCall,400)}).observe(panel,{attributes:true,attributeFilter:['open']});
+ new MutationObserver(()=>{clearInterval(timer);drag=pos=null;if(!panel.open)remote.muted=false;expanded(false);local.style.left=local.style.top='';syncCall();if(panel.open)timer=setInterval(syncCall,400)}).observe(panel,{attributes:true,attributeFilter:['open']});
  for(const v of [local,remote])v.addEventListener('playing',syncCall);
  for(const id of ['mute','cam','share','end','accept'])new MutationObserver(syncCall).observe($(id),{childList:true,attributes:true,attributeFilter:['hidden']});
  syncCall();
