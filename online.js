@@ -1,5 +1,5 @@
 import {tracker} from './location.js?v=213';
-import {calls} from './rtc.js?v=240';
+import {calls} from './rtc.js?v=241';
 import {privateSession} from './private.js?v=214';
 import {prepareMessage} from './send.js?v=218';
 import {worker,BASE,ARCHIVE,uploadFile,downloadFile,filePacket} from './media.js?v=214';
@@ -37,7 +37,10 @@ function build({D,ref,auth,uid,peer,notice,done,db}){
   callOff.forEach(stop=>stop());callOff=[];rtc?.stop();
   clearTimeout(timeout);typingUntil=0;
   const channel=locked?'lockedCalls':'calls';
-  rtc=calls({D,ref,uid,peer,channel,watch:(p,h)=>watch(p,h,callOff),notice,alertPhone:(id,action)=>auth.link(locked?'/private/call-alert':'/call-alert',JSON.stringify({id,action}),{},AbortSignal.timeout(12000))});
+  rtc=calls({D,ref,uid,peer,channel,watch:(p,h)=>watch(p,h,callOff),notice,turn:async(id,bytes)=>{
+    const result=await auth.link(channel==='lockedCalls'?'/private/call-fallback':'/call-fallback',JSON.stringify({id,...(bytes>=0?{usage:bytes}:{})}),{},AbortSignal.timeout(14000));
+    return result.json();
+  },alertPhone:(id,action)=>auth.link(locked?'/private/call-alert':'/call-alert',JSON.stringify({id,action}),{},AbortSignal.timeout(12000))});
   rtc.listen();
   watch((locked?'lockedTyping/':'typing/')+peer,v=>{
    clearTimeout(timeout);onProfile();

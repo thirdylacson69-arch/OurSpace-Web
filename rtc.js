@@ -1,3 +1,42 @@
+function directFirst(pc,request,restart,show,halt){
+ let timer,meter,busy=false,enabled=false,ended=false,attempt=0,failures=0,checking=false;
+ const connected=()=>pc.connectionState==='connected'||['connected','completed'].includes(pc.iceConnectionState);
+ async function count(){
+  if(checking||ended)return;
+  checking=true;
+  try{
+   const stats=await pc.getStats();let bytes=0;
+   for(const row of stats.values())if(row.type==='transport')bytes+=(row.bytesReceived||0)+(row.bytesSent||0);
+   const r=await request(bytes);
+   if(!ended&&r.blocked){halt('Relay usage limit reached.');return}
+   if(!r.checked)throw Error('Usage unavailable');
+   failures=0;
+  }catch{if(!ended&&++failures>=3)halt('Relay usage check unavailable.')}
+  finally{checking=false}
+ }
+ async function activate(){
+  timer=null;
+  if(ended||connected()||busy||enabled)return;
+  busy=true;attempt++;
+  try{
+   show('Trying relay…');
+   const r=await request(-1);
+   if(ended||connected())return;
+   if(r.blocked){show('Relay limit reached');return}
+   if(!r.iceServers?.length)throw Error('No TURN servers');
+   const config=pc.getConfiguration();
+   pc.setConfiguration({...config,iceServers:[...config.iceServers,...r.iceServers]});
+   enabled=true;
+   meter=setInterval(count,30000);
+   show('Connecting · Relay ready');
+   restart();
+  }catch(e){
+   if(!ended&&!connected()){show('Relay unavailable · Retrying direct');if(attempt<2)timer=setTimeout(activate,6000)}
+  }finally{busy=false}
+ }
+ return {arm(){if(!timer&&!ended&&!enabled&&!busy&&!connected()&&attempt<2)timer=setTimeout(activate,6000)},
+ stop(){ended=true;clearTimeout(timer);clearInterval(meter)},ready(){return enabled}};
+}
 const callNodes=new Map(Array.from(document.querySelectorAll('#call,#call [id]'),el=>[el.id,el]));
 const $=id=>callNodes.get(id)||document.getElementById(id);
 const callPanel=$('call'),home=callPanel.parentNode;
@@ -86,7 +125,7 @@ function recap(video,seconds,react){
  done.onclick=()=>modal.close();box.append(done);modal.append(box);document.body.append(modal);
  modal.onclose=()=>modal.remove();modal.showModal();modal.scrollTop=0;return modal;
 }
-export function calls({D,ref,uid,peer,watch,notice,alertPhone,channel='calls'}){
+export function calls({D,ref,uid,peer,watch,notice,turn,alertPhone,channel='calls'}){
   const path=ref(channel+'/current'),modal=$('call');
   let active=null,latest=null,queue=Promise.resolve(),disposed=false;
   let summary;
@@ -124,7 +163,7 @@ export function calls({D,ref,uid,peer,watch,notice,alertPhone,channel='calls'}){
   function stop(){
     const s=active;active=null;
     clearTimeout(s?.timer);clearTimeout(s?.poll);clearTimeout(s?.retry);clearInterval(s?.beat);clearInterval(s?.stats);
-    s?.pc?.close();
+    s?.fallback?.stop();s?.pc?.close();
     for(const stream of [s?.stream,s?.screen])stream?.getTracks().forEach(t=>t.stop());
     $('remote').srcObject=$('self').srcObject=null;
     restore();
@@ -188,7 +227,7 @@ export function calls({D,ref,uid,peer,watch,notice,alertPhone,channel='calls'}){
     return active===s;
   }
   function ready(s){
-    s.published=true;s.stage='Direct connection failed. Try both devices on the same Wi-Fi.';
+    s.published=true;s.stage='Call connection timed out. Check both networks.';
     flush(s);
     const poll=async()=>{
       if(active!==s||s.pc.connectionState==='connected')return;
@@ -223,6 +262,11 @@ export function calls({D,ref,uid,peer,watch,notice,alertPhone,channel='calls'}){
 
     s.stage='Call setup failed. Check browser WebRTC support.';$('self').srcObject=stream;
     const pc=s.pc=new RTCPeerConnection({iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun.cloudflare.com:3478']}]});
+    s.fallback=directFirst(pc,n=>turn(s.id,n),()=>{
+      if(active!==s)return;
+      if(s.outgoing)enqueue(s,{sessionId:s.id,candidates:{[peer]:{fallback:'{"repair":"request"}'}}});
+      else signal(s,{repair:'request'});
+    },label=>{if(active===s)$('state').textContent=label},reason=>{s.stage=reason;fail(s)});
     let lastRelay=false;
     s.stats=setInterval(async()=>{
       if(active!==s||pc.connectionState!=='connected')return;
@@ -239,7 +283,9 @@ export function calls({D,ref,uid,peer,watch,notice,alertPhone,channel='calls'}){
       if(active!==s)return;
       $('state').textContent=pc.connectionState;
       if(pc.connectionState==='connected'){s.connected??=Date.now();clearTimeout(s.timer);controls(true)}
+      if(['disconnected','failed'].includes(pc.connectionState)&&pc.remoteDescription)s.fallback.arm();
       if(pc.connectionState==='failed'){
+        if(!s.fallback.ready()&&!s.restarted){clearTimeout(s.timer);s.timer=setTimeout(()=>fail(s),40000);s.restarted=true;return}
         if(!s.restarted&&pc.remoteDescription){
           s.restarted=true;clearTimeout(s.timer);s.timer=setTimeout(()=>fail(s),25000);
           $('state').textContent='Retrying direct call…';
@@ -282,7 +328,7 @@ export function calls({D,ref,uid,peer,watch,notice,alertPhone,channel='calls'}){
     if(active!==s||s.incoming||!s.pc||v?.sessionId!==s.id)return;
     const pc=s.pc;
     if(!pc.remoteDescription&&v.answer&&v.caller===uid){
-      s.answered=true;await pc.setRemoteDescription(JSON.parse(v.answer));
+      s.answered=true;await pc.setRemoteDescription(JSON.parse(v.answer));s.fallback.arm();
       clearTimeout(s.timer);s.timer=setTimeout(()=>{if(active===s&&pc.connectionState!=='connected')fail(s)},45000);
     }
     if(!pc.remoteDescription)return;
@@ -332,7 +378,7 @@ export function calls({D,ref,uid,peer,watch,notice,alertPhone,channel='calls'}){
       },{applyLocally:false});
       if(!result.committed){if(active===s)stop();return}
       if(active!==s)return;
-      s.incoming=false;ready(s);$('end').textContent='End';$('state').textContent='Connecting…';enqueue(s,latest);
+      s.incoming=false;ready(s);s.fallback.arm();$('end').textContent='End';$('state').textContent='Connecting…';enqueue(s,latest);
     }catch(e){fail(s,e)}
   };
   $('end').onclick=end;modal.oncancel=e=>{e.preventDefault();end()};
