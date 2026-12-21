@@ -51,11 +51,19 @@ export function memories({$,el,btn,panel,close,send,notice,current,dates}){
   const session=current(),start=epoch;
   const job=(async()=>{
    const assets=await (cache.catalog??=session.storyCatalog());
+   if(!Array.isArray(assets[name])||!assets[name].length)throw Error('Missing memory');
    const parts=[];
-   for(let i=0;i<assets[name].length;i+=4){
+   for(let i=0;i<assets[name].length;i+=2){
     if(start!==epoch)throw Error('Session changed');
-    parts.push(...await Promise.all(assets[name].slice(i,i+4).map(async ([id,bytes])=>{
-     const blob=await session.memory(id,bytes);
+    parts.push(...await Promise.all(assets[name].slice(i,i+2).map(async ([id,bytes])=>{
+     let blob;
+     try{blob=await session.memory(id,bytes)}
+     catch(error){
+      if(start!==epoch||current()!==session||!/network|failed to fetch|\(50[234]\)/i.test(error.message))throw error;
+      await new Promise(resolve=>setTimeout(resolve,500));
+      if(start!==epoch||current()!==session)throw error;
+      blob=await session.memory(id,bytes);
+     }
      return Uint8Array.from(atob(await blob.text()),c=>c.charCodeAt(0));
     })));
    }
@@ -81,10 +89,11 @@ export function memories({$,el,btn,panel,close,send,notice,current,dates}){
   try{
    if(!player){
     const url=await load('theme');if(start!==epoch||document.hidden)return;
-    const audio=player=new Audio(url);
+    const audio=player=new Audio(url);audio.preload='auto';
     audio.onplaying=()=>{if(audio===player){avatar.classList.add('vinyl');notice('Tibok · Earl Agustin')}};
     audio.onpause=audio.onended=()=>{if(audio===player){avatar.classList.remove('vinyl');notice('')}};
    }
+   if(player.error)player.load();
    await player.play();
   }catch(e){if(start===epoch)notice(e.name==='NotAllowedError'?'Tap the portrait again to play Tibok.':'Could not play Tibok. Tap to retry.')}
   finally{if(start===epoch){loading=false;avatar.classList.remove('buffering')}}
@@ -112,7 +121,7 @@ export function memories({$,el,btn,panel,close,send,notice,current,dates}){
      fig.append(img,el('figcaption',img.alt));section.append(fig);
     };
     const photos=data.photos.filter(p=>p[0]===i);
-    if(i===4)photo(photos.shift());
+    if(i===4&&photos.length)photo(photos.shift());
     section.append(el('p',paragraphs.join('\n\n')));photos.forEach(photo);
     if(i===7){
      const card=el('aside',null,'songCard'),audio=el('audio');

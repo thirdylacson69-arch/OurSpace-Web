@@ -1,13 +1,13 @@
-import {memories} from './memories.js?v=219';
+import {memories} from './memories.js?v=223';
 import {captures} from './capture.js?v=218';
 import {manilaDay,elapsed} from './clock.js?v=217';
-import {workspace} from './workspace.js?v=218';
+import {workspace} from './workspace.js?v=223';
 import {pictures,portrait,previews} from './photos.js?v=218';
 import {access} from './local.js?v=210';
 import {challenge,request,waitForApproval,storedSession} from './integration/opaque-client.mjs?v=217';
 import {database} from './integration/opaque-database.mjs?v=214';
 import {qrCanvas} from './integration/qr-render.mjs?v=210';
-import {linked} from './online.js?v=219';
+import {linked} from './online.js?v=223';
 import {filePacket} from './media.js?v=214';
 const $=id=>document.getElementById(id);
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
@@ -54,8 +54,7 @@ new MutationObserver(()=>{
 }).observe($('recents'),{childList:true});
 const layout=workspace({$,portrait,pictures,describe,gallery,session:()=>cloud,handlers:{
  regular(){if(cloud?.locked)exitPrivate();else{$('search').value='';syncComposer();onlyPins=false;render(true)}},
- account:profiles,contact:()=>{if(cloud)panel('Profiles',profileCard(cloud.profiles()[1]),profileCard(cloud.profiles()[0]),btn('Edit profile',profiles),btn('Change cover',changeCover))},custom:customize,mediaBtn:showGallery,locate:locationPanel,
- historyBtn(){cloud?.older()}
+ account:profiles,contact:()=>{if(cloud)panel('Profiles',profileCard(cloud.profiles()[1]),profileCard(cloud.profiles()[0]),btn('Edit profile',profiles),btn('Change cover',changeCover))},custom:customize,mediaBtn:showGallery
 }});
 let viewerURL='',viewSequence=0;
 function clearViewer(){
@@ -160,8 +159,17 @@ function showGallery(initial){
  for(const name of ['Media','Files','Links']){
   const tab=btn(name,()=>select(name));tab.value=name;bar.append(tab);
  }
- panel(cloud.locked?'Locked media & files':'Media, files and links',tabs,info,list,btn('Load older messages',()=>{close();cloud.older()}),bar);
+ panel(cloud.locked?'Locked media & files':'Media, files and links',tabs,info,list,bar);
  select('Media');
+ const dialog=$('sheet'),session=cloud;
+ const listener=async()=>{
+  if(!list.isConnected||!dialog.open){dialog.removeEventListener('scroll',listener);return}
+  if(dialog.scrollHeight-dialog.scrollTop-dialog.clientHeight<120&&await session.older()&&list.isConnected&&dialog.open){
+   const y=dialog.scrollTop;select(bar.querySelector('[aria-pressed=true]').value);dialog.scrollTop=y;
+  }
+ };
+ dialog.addEventListener('scroll',listener,{passive:true});
+ dialog.addEventListener('close',()=>dialog.removeEventListener('scroll',listener),{once:true});
 }
 async function openMedia(m,index){
  const session=cloud,serial=session?.serial,parts=pictures(m),part=parts[index];
@@ -199,7 +207,24 @@ function markVisible(){
   if(ids.length)session.seen(ids).catch(()=>notice('Read receipts could not sync.'));
  },550);
 }
-$('feed').addEventListener('scroll',markVisible,{passive:true});
+let previousScroll=0;
+function headerVisibility(){
+ const feed=$('feed'),thread=$('stage').parentElement;
+ thread.classList.toggle('readingHistory',feed.scrollHeight-feed.clientHeight-feed.scrollTop>64);
+}
+function readEarlier(){
+ if(!cloud||selection||onlyPins||$('search').value||$('sheet').open)return;
+ return cloud.older();
+}
+$('feed').addEventListener('scroll',()=>{
+ markVisible();
+ const feed=$('feed'),y=feed.scrollTop;
+ if(y<160&&y<previousScroll)readEarlier();
+ previousScroll=y;headerVisibility();
+},{passive:true});
+$('feed').addEventListener('wheel',e=>{
+ if(e.deltaY<0&&$('feed').scrollTop<=0)readEarlier();
+},{passive:true});
 window.addEventListener('focus',markVisible);
 $('sheet').addEventListener('close',markVisible);
 function syncComposer(){
@@ -272,6 +297,9 @@ function render(bottom=false){
   gallery.reset();
 
   const feed=$('feed'),atEnd=feed.scrollHeight-feed.clientHeight-feed.scrollTop<50,top=feed.scrollTop;
+  const bounds=feed.getBoundingClientRect();
+  const anchor=!bottom&&!atEnd&&!selection&&Array.from(feed.querySelectorAll('[data-message-id]')).find(b=>b.getBoundingClientRect().bottom>=bounds.top);
+  const anchorTop=anchor&&anchor.getBoundingClientRect().top;
   urls.forEach(u=>URL.revokeObjectURL(u));urls=[];
   const list=document.createDocumentFragment(),q=$('search').value.toLowerCase();
   let lastDay,previous;
@@ -279,7 +307,7 @@ function render(bottom=false){
   for(const m of rows){
     if(onlyPins&&!m.pin||!describe(m).toLowerCase().includes(q))continue;
     const b=btn('',e=>{
-     if(!e.detail||!matchMedia('(pointer:coarse)').matches||filePacket(m.text)||m.file)return actions(m,b);
+     if(!e.detail||filePacket(m.text)||m.file)return actions(m,b);
      if(m.text.startsWith('☎ OurSpace call')&&cloud)return cloud.start(m.text.includes('Video call'));
      b.classList.toggle('expandedTime');
     },'bubble'+(m.sender===mine()?' mine':''));
@@ -296,7 +324,8 @@ function render(bottom=false){
     }
     const date=new Date(m.timestamp),day=date.toDateString();
     if(m.timestamp&&day!==lastDay){lastDay=day;list.append(el('div',day===new Date().toDateString()?'Today':date.toLocaleDateString([],{month:'short',day:'numeric',year:'numeric'}),'day'))}
-    if(!m.type&&face)setFace(b,face);
+    b.dataset.messageId=String(m.id);
+    if((!m.type||m.type==='text')&&face)setFace(b,face);
     if((!m.type||m.type==='text')&&[11,12,13].includes(+m.bubbleStyle))b.dataset.skin=m.bubbleStyle;
     if(previous&&previous.sender===m.sender&&m.timestamp-previous.timestamp<120000&&!unpack(m.text).quoted)b.classList.add('continued');
     previous=m;
@@ -357,7 +386,12 @@ function render(bottom=false){
     if(!cloud&&!q&&!onlyPins)box.append(btn('Connect OurSpace',startLogin,'go'));
     list.append(box);
   }
-  feed.replaceChildren(list);updateSelection();layout.draw(rows,onlyPins);feed.scrollTop=!selection&&(bottom||atEnd)?feed.scrollHeight:top;markVisible();
+  feed.replaceChildren(list);updateSelection();layout.draw(rows,onlyPins);feed.scrollTop=!selection&&(bottom||atEnd)?feed.scrollHeight:top;
+  if(anchor){
+   const match=Array.from(feed.querySelectorAll('[data-message-id]')).find(b=>b.dataset.messageId===anchor.dataset.messageId);
+   if(match)feed.scrollTop+=match.getBoundingClientRect().top-anchorTop;
+  }
+  previousScroll=feed.scrollTop;headerVisibility();markVisible();
 }
 async function local(bottom=false){
   const v=++version,data=await access('getAll');
@@ -388,7 +422,7 @@ function compose(m,edit){
 }
 $('quote').onclick=()=>{if(editing)$('draft').value='';reset()};
 function actions(m,source){
-  const items=pictures(m).length&&cloud?[btn('Open media',()=>openMedia(m,0))]:[],call=m.text.startsWith('☎ OurSpace call'),wheel=m.text.startsWith('🎡 Spin the Wheel Result:'),file=m.file||m.type==='file'||filePacket(m.text);
+  const items=!source&&pictures(m).length&&cloud?[btn('Open media',()=>openMedia(m,0))]:[],call=m.text.startsWith('☎ OurSpace call'),wheel=m.text.startsWith('🎡 Spin the Wheel Result:'),file=m.file||m.type==='file'||filePacket(m.text);
   if(!file&&!call){
     const bar=el('div',null,'row');
     for(const emoji of ['❤️','😆','😮','😢','😡','🥰'])bar.append(btn(emoji,async()=>{
@@ -419,7 +453,8 @@ function actions(m,source){
   if(!cloud)items.push(btn('Delete',async()=>{close();await access('delete',m.id);await local()}));
   if(source&&items.length){
    const menu=el('div',null,'messageMenu'+(m.sender===mine()?' outgoing':''));
-   if(items[0].classList.contains('row'))menu.append(items.shift());
+   const reactions=items.findIndex(node=>node.classList.contains('row'));
+   if(reactions>=0)menu.append(...items.splice(reactions,1));
    if(!call&&!file){
     const preview=source.cloneNode(false);preview.inert=true;
     function copy(node){
@@ -602,7 +637,7 @@ function switchMode(session){
   stopSelection();
  book.stop();capture.stop();
   gallery.clear();clearViewer();cloud=session;clearTimeout(clockTimer);layout.reset();$('relock').hidden=true;$('body').replaceChildren();refreshProfile();if(session)showChat();version++;rows=[];reset();$('draft').value=$('search').value='';syncComposer();onlyPins=false;
-  $('audio').hidden=$('video').hidden=!cloud;$('more').hidden=false;$('lockchat').hidden=!cloud;
+  $('video').hidden=!cloud;$('more').hidden=false;$('lockchat').hidden=!cloud;
   $('status').textContent=cloud?'Your partner':'On this device';render(true);
 }
 const endpoint='https://ourspace-vm.thirdylacson69.workers.dev';
@@ -735,7 +770,7 @@ function emailLogin(){
  intro.append(form);
  panel('Sign in with email',intro);
 }
-const chatFonts=['Roboto,system-ui,sans-serif','"Arial Rounded MT Bold",system-ui','"sans-serif-light",sans-serif','monospace','serif','serif','cursive','casual,cursive'];
+const chatFonts=['Roboto,system-ui,sans-serif','"Arial Rounded MT Bold","Trebuchet MS",system-ui','"Roboto Light","Segoe UI Light",sans-serif','Consolas,monospace','Georgia,serif','"Times New Roman",serif','"Segoe Script","Brush Script MT",cursive','"Comic Sans MS",casual,cursive'];
 const fontKey=()=> 'ourspace-font-'+mine();
 function setFace(node,n){
  node.style.fontFamily=chatFonts[n]||chatFonts[0];
@@ -767,7 +802,7 @@ function customize(){
   if(session===cloud&&tabs.isConnected){photo=data;paint(0)}
  });
  function paint(i){
-  section=i;choices.replaceChildren();choices.classList.toggle('themeGrid',!i);
+  section=i;choices.replaceChildren();choices.classList.toggle('themeGrid',!i);choices.classList.toggle('fontGrid',i===1);choices.scrollTop=0;
   apply.disabled=photo===undefined&&skin===initialSkin&&face===initialFace;
   for(const [j,tab] of Array.from(tabs.children).entries())tab.setAttribute('aria-pressed',String(i===j));
   const labels=[['Current','Upload'],['Default','Bubble','Deco','Editor','Poster','Serif','Signature','Casual'],['Default','Luca','Sora','Ruca']][i];
@@ -784,7 +819,7 @@ function customize(){
     if(j&&photo)portrait(tile,{cover:photo},true);else if(j)tile.textContent='+';
    }else if(i===1){tile.textContent=label;setFace(tile,j)}
    else{tile.className='bubble mine';if(n)tile.dataset.skin=n}
-   item.append(tile,el('small',label));item.setAttribute('aria-pressed',String(i===2?n===skin:i===1?n===face:j===Number(!!photo)));choices.append(item);
+   if(i===1)item.append(tile);else item.append(tile,el('small',label));item.setAttribute('aria-pressed',String(i===2?n===skin:i===1?n===face:j===Number(!!photo)));choices.append(item);
   });
   if(!i&&$('wall').firstElementChild)choices.append(btn('Restore default wallpaper',()=>{photo='';paint(0)}));
  }
@@ -793,10 +828,11 @@ function customize(){
 }
 $('menu').onclick=()=>{
   const modes=el('div',null,'row modes');for(const t of ['Light','Dark','OLED'])modes.append(btn(t,()=>{theme(t);$('menu').click()},document.documentElement.dataset.mode===t?'go':''));
-  panel('Settings',el('strong','Appearance'),modes,cloud?btn('Edit profile',profiles):btn('Local files',album),...(cloud?[btn('Chat background',customize),btn(cloud.locked?'Locked media & files':'Shared media & files',showGallery),btn(cloud.locked?'Lock & exit':'Locked chat',()=>{close();$('lockchat').click()})]:[]),...(cloud?[btn('Load older messages',()=>{close();cloud.older()}),btn('Partner location',locationPanel)]:[]),cloud?btn('Sign out',async()=>{await cloud.logout();close();switchMode(null);await startLogin()}):btn('Connect OurSpace',()=>{close();return startLogin()}),el('small',cloud?'Sign out before leaving a shared device. Online messages are separate from local messages.':'Local messages and attachments are visible to anyone using this browser profile.'));
+  panel('Settings',el('strong','Appearance'),modes,cloud?btn('Edit profile',profiles):btn('Local files',album),...(cloud?[btn('Chat background',customize),btn(cloud.locked?'Locked media & files':'Shared media & files',showGallery),btn(cloud.locked?'Lock & exit':'Locked chat',()=>{close();$('lockchat').click()})]:[]),cloud?btn('Sign out',async()=>{await cloud.logout();close();switchMode(null);await startLogin()}):btn('Connect OurSpace',()=>{close();return startLogin()}),el('small',cloud?'Sign out before leaving a shared device. Online messages are separate from local messages.':'Local messages and attachments are visible to anyone using this browser profile.'));
 };
-for(const id of ['audio','video'])$(id).onclick=guard(()=>cloud.start(id==='video'));
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=222',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
+$('video').onclick=guard(()=>cloud.start(true));
+$('video').oncontextmenu=e=>{e.preventDefault();if(cloud)panel('Call',btn('Voice call',()=>{close();return cloud.start(false)}),btn('Video call',()=>{close();return cloud.start(true)}))};
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=223',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
 const chat=document.querySelector('main');
 function route(hash){history.replaceState(null,'','#'+hash)}
 function showChat(){
