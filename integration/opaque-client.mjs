@@ -1,4 +1,5 @@
 // Browser-side pairing. No Firebase token or password is received by the browser.
+export const validSessionToken=v=>typeof v==='string'&&/^[a-f0-9]{32}\.[a-f0-9]{64}$/.test(v);
 const random=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),x=>x.toString(16).padStart(2,'0')).join('');
 const sha=async v=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v))),x=>x.toString(16).padStart(2,'0')).join('');
 export async function challenge(){
@@ -26,9 +27,10 @@ export async function waitForApproval(endpoint,pair,signal){
 }
 // Persistent browser session in a dedicated IndexedDB store (never localStorage).
 export async function storedSession(mode,value){
+ if(mode==='set'&&!validSessionToken(value?.token))throw Error('Invalid device session.');
  const db=await new Promise((res,rej)=>{const r=indexedDB.open('ourspace-linked-device',1);r.onupgradeneeded=()=>r.result.createObjectStore('session');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
  try{return await new Promise((res,rej)=>{const tx=db.transaction('session',mode==='get'?'readonly':'readwrite'),o=tx.objectStore('session');let r;
-  if(mode==='get')r=o.get('current');else if(mode==='set')r=o.put(value,'current');else if(mode==='clear')r=o.delete('current');else throw Error('Invalid mode');
+  if(mode==='get')r=o.get('current');else if(mode==='set')r=o.put(value,'current');else if(mode==='clear')r=o.delete('current');else if(mode==='clearIf'){r=o.get('current');r.onsuccess=()=>{if(r.result?.token===value)o.delete('current')}}else throw Error('Invalid mode');
   tx.oncomplete=()=>res(r.result);tx.onerror=tx.onabort=()=>rej(tx.error);
  })}finally{db.close()}
 }

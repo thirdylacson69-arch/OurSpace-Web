@@ -5,8 +5,8 @@ import {manilaDay,elapsed} from './clock.js?v=217';
 import {workspace} from './workspace.js?v=237';
 import {pictures,portrait,previews} from './photos.js?v=224';
 import {access} from './local.js?v=210';
-import {challenge,request,waitForApproval,storedSession} from './integration/opaque-client.mjs?v=217';
-import {database} from './integration/opaque-database.mjs?v=214';
+import {challenge,request,waitForApproval,storedSession,validSessionToken} from './integration/opaque-client.mjs?v=242';
+import {database} from './integration/opaque-database.mjs?v=242';
 import {qrCanvas} from './integration/qr-render.mjs?v=210';
 import {linked} from './online.js?v=241';
 import {filePacket} from './media.js?v=214';
@@ -839,14 +839,14 @@ async function login(){
  }
 }
 async function enterLinked({token,uid,peer,anniversary}){
- if(!uid||!peer||uid===peer)throw Error('Account verification failed.');
+ if(!validSessionToken(token)||!uid||!peer||uid===peer)throw Error('Account verification failed.');
  await storedSession('set',{token});
  let session,closed=false;
  async function finish(remote){
   if(closed)return;closed=true;
   try{if(!remote)await request(endpoint,token,'logout',{},AbortSignal.timeout(6000))}
   catch{notice('Signed out locally. Revoke the browser on your phone too.')}
-  finally{const current=await storedSession('get');if(current?.token===token)await storedSession('clear')}
+  finally{await storedSession('clearIf',token)}
  }
  async function revoked(){
   if(closed||cloud!==session)return;
@@ -870,12 +870,14 @@ async function enterLinked({token,uid,peer,anniversary}){
  session.listen(data=>{if(cloud===session){rows=data;render()}},()=>{if(cloud===session)refreshProfile()},()=>{if(cloud===session)exitPrivate()});
 }
 async function restore(){
+ let saved;
  try{
-  const saved=await storedSession('get');
+  saved=await storedSession('get');
   if(!saved||cloud)return;
+  if(!validSessionToken(saved.token)){await storedSession('clearIf',saved.token);return}
   const account=await request(endpoint,saved.token,'status',{},AbortSignal.timeout(8000));
   if(account.active&&!cloud)await enterLinked({...account,token:saved.token});
- }catch(e){if(e.status===401)await storedSession('clear');else notice('Unable to restore session. Reconnect and refresh.')}
+ }catch(e){if(e.status===401&&saved)await storedSession('clearIf',saved.token);else notice('Unable to restore session. Reconnect and refresh.')}
  finally{restoring=false}
 }
 
@@ -1061,7 +1063,7 @@ $('menu').onclick=()=>{
 };
 $('video').onclick=guard(()=>cloud.start(true));
 $('video').oncontextmenu=e=>{e.preventDefault();if(cloud)panel('Call',btn('Voice call',()=>{close();return cloud.start(false)}),btn('Video call',()=>{close();return cloud.start(true)}))};
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=241',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=242',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
 const chat=document.querySelector('main');
 function route(hash){history.replaceState(null,'','#'+hash)}
 function showChat(){

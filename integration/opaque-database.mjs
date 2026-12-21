@@ -1,4 +1,4 @@
-import {request} from './opaque-client.mjs?v=214';
+import {request} from './opaque-client.mjs?v=242';
 const alphabet='-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz';
 // Firebase REST-shaped adapter: chronological push IDs and conditional writes.
 export function database(endpoint,token,onRevoked){
@@ -55,7 +55,7 @@ export function database(endpoint,token,onRevoked){
    for(const w of watchers)if(w.r.path==='.info/connected'){w.last='false';w.fn(snap(false))}
   }finally{busy=false;schedule(refresh?0:5000);refresh=false}
  }
- function wake(){if(!document.hidden&&!closed){if(busy){refresh=true;return}clearTimeout(timer);timer=null;schedule(0)}}
+ function wake(){if(!globalThis.document?.hidden&&!closed){if(busy){refresh=true;return}clearTimeout(timer);timer=null;schedule(0)}}
  globalThis.document?.addEventListener('visibilitychange',wake);
  function onValue(r,fn,err){
   if(closed)return ()=>{};
