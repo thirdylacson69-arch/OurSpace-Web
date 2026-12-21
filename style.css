@@ -1068,8 +1068,21 @@ body:is(:has(#relock:not([hidden])),[data-mode=Dark] body,[data-mode=OLED] body)
 #call nav #accept,#call nav .toggled{background:#b7d6c0;color:#17291f}
 #call nav button:before{content:'';width:23px;height:23px;background:currentColor}
 @media(max-width:740px),(max-height:460px){#call #self{width:min(32vw,142px,30dvh);aspect-ratio:3/4;bottom:auto;top:max(12px,env(safe-area-inset-top))}#call nav{gap:10px;bottom:max(12px,env(safe-area-inset-bottom))}#call.hasPeer #state{left:10px;transform:none;font-size:12px}#call:not(.hasPeer) #self{max-height:24dvh}}
-#call #mute:before{mask:url("./call-mute.svg") center/contain no-repeat}
-#call #cam:before{mask:url("./call-cam.svg") center/contain no-repeat}
-#call #share:before{mask:url("./call-share.svg") center/contain no-repeat}
-#call #end:before{mask:url("./call-end.svg") center/contain no-repeat}
-#call #accept:before{mask:url("./call-accept.svg") center/contain no-repeat}
+
+#call #self{touch-action:none;cursor:grab;user-select:none;z-index:1}
+#call #self:active{cursor:grabbing}
+#call nav{z-index:2;box-sizing:border-box;width:min(410px,96%);justify-content:space-around;padding:12px;gap:4px;border-radius:34px;background:#211f235c;backdrop-filter:blur(22px);border:1px solid #fff2;box-shadow:0 8px 30px #0002}
+#call nav button:before{content:none}
+#call nav button{display:flex;justify-content:center;align-items:center;box-sizing:border-box;width:clamp(40px,14vw,62px);height:clamp(40px,14vw,62px);border:0;padding:0;margin:0;line-height:0;background:#16161b6e;color:white}
+#call button svg{display:block;flex:none;width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+#call #end svg,#call #accept svg{fill:currentColor;stroke:none}
+#call #end svg{transform:rotate(135deg)}
+#call nav #end{background:#ed0648}
+#call nav button[aria-pressed=true],#call nav button[aria-expanded=true]{background:white;color:#17161c}
+#call #cam[aria-pressed=true] rect{fill:currentColor}
+#call #mute[aria-pressed=false] .mode-mark,#call #callSpeaker[aria-pressed=true] .speaker-off,#call #callSpeaker[aria-pressed=false] .speaker-waves{display:none}
+#callMenu{position:absolute;z-index:3;bottom:calc(120px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:#24222cfa;border-radius:20px;padding:8px}
+#callMenu button{display:flex;align-items:center;gap:12px;background:transparent;color:white;padding:12px;white-space:nowrap}
+#callMenu button[aria-pressed=true]:after{content:"✓"}
+#callMenu button[hidden],#callMenu[hidden]{display:none}
+@media(max-width:980px){#call nav button{max-width:48px;max-height:48px}#call nav{width:min(96%,314px)}}

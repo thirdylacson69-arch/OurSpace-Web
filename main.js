@@ -933,7 +933,7 @@ $('menu').onclick=()=>{
 };
 $('video').onclick=guard(()=>cloud.start(true));
 $('video').oncontextmenu=e=>{e.preventDefault();if(cloud)panel('Call',btn('Voice call',()=>{close();return cloud.start(false)}),btn('Video call',()=>{close();return cloud.start(true)}))};
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=228',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=229',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
 const chat=document.querySelector('main');
 function route(hash){history.replaceState(null,'','#'+hash)}
 function showChat(){
@@ -1076,18 +1076,67 @@ function locationPanel(){
 
 {
  const panel=$('call'),local=$('self'),remote=$('remote');
- const syncCall=()=>{
-  const video=v=>v.srcObject?.getVideoTracks?.().some(t=>t.readyState==='live'&&t.enabled&&!t.muted);
+
+ const art={"more":"<svg viewBox=\"0 0 24 24\" fill=\"currentColor\"><circle cx=\"4\" cy=\"12\" r=\"1.4\"/><circle cx=\"12\" cy=\"12\" r=\"1.4\"/><circle cx=\"20\" cy=\"12\" r=\"1.4\"/></svg>","cam":"<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3\" y=\"6\" width=\"13\" height=\"12\" rx=\"2.5\"/><path d=\"M16 10l5-3v10l-5-3\"/></svg>","speaker":"<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M3 9h4l4-4v14l-4-4H3z\"/><path class=\"speaker-waves\" d=\"M15 8a6 6 0 010 8M18 5a10 10 0 010 14\"/><path class=\"speaker-off\" d=\"M16 9l5 6m0-6-5 6\"/></svg>","mute":"<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"9\" y=\"3\" width=\"6\" height=\"11\" rx=\"3\"/><path d=\"M5 11v1a7 7 0 0014 0v-1M12 19v3m-3 0h6\"/><path class=\"mode-mark\" d=\"M4 4l16 16\"/></svg>","end":"<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M7 3.1c.6-.2 1.2.1 1.5.6l2 3.5c.3.5.2 1.1-.2 1.5l-1.6 1.6a14 14 0 005 5l1.6-1.6c.4-.4 1-.5 1.5-.2l3.5 2c.5.3.8.9.6 1.5-.5 2.1-1.9 3.4-4 3.4-5.6-.2-13.1-7.7-13.3-13.3 0-2.1 1.3-3.5 3.4-4z\"/></svg>","flip":"<svg viewBox=\"0 0 24 24\"><path d=\"M3 7h4l2-3h6l2 3h4v13H3zM8 13a4 4 0 0 1 7-3l1 2m0-3v3h-3m3 2a4 4 0 0 1-7 2l-1-2m0 3v-3h3\"/></svg>","flash":"<svg viewBox=\"0 0 24 24\"><path d=\"M13 2L4 14h7l-1 8 10-12h-7z\"/></svg>","share":"<svg viewBox=\"0 0 24 24\"><rect x=\"2\" y=\"4\" width=\"20\" height=\"14\" rx=\"3\"/><path d=\"M8 21h8m-4-7V8m-3 3 3-3 3 3\"/></svg>","accept":"<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M7 3.1c.6-.2 1.2.1 1.5.6l2 3.5c.3.5.2 1.1-.2 1.5l-1.6 1.6a14 14 0 005 5l1.6-1.6c.4-.4 1-.5 1.5-.2l3.5 2c.5.3.8.9.6 1.5-.5 2.1-1.9 3.4-4 3.4-5.6-.2-13.1-7.7-13.3-13.3 0-2.1 1.3-3.5 3.4-4z\"/></svg>"};
+ const nav=panel.querySelector('nav'),menu=document.createElement('section');
+ menu.id='callMenu';panel.append(menu);
+ function control(id,label,parent){
+  const b=document.createElement('button');b.type='button';b.id='call'+id;b.title=label;b.setAttribute('aria-label',label);parent.append(b);return b;
+ }
+ function paint(b,id){
+  if(b.firstElementChild)return;
+  const svg=new DOMParser().parseFromString(art[id].replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" '),'image/svg+xml').documentElement;
+  b.replaceChildren(document.importNode(svg,true));
+ }
+ const more=control('More','More',nav),speaker=control('Speaker','Mute call audio',nav);
+ paint(more,'more');paint(speaker,'speaker');
+ nav.append($('accept'),more,$('cam'),speaker,$('mute'),$('end'));
+ const noise=control('Noise','Noise suppression',menu);noise.textContent='Noise suppression';
+ menu.append($('share'));menu.hidden=true;
+ const expanded=on=>{menu.hidden=!on;more.setAttribute('aria-expanded',String(on))};
+ more.onclick=()=>expanded(menu.hidden);
+ speaker.onclick=()=>{remote.muted=!remote.muted;syncCall()};
+ noise.onclick=async()=>{const t=local.srcObject?.getAudioTracks()[0];if(!t)return;try{await t.applyConstraints({...t.getConstraints(),noiseSuppression:!t.getSettings().noiseSuppression});syncCall()}catch{noise.textContent='Noise suppression unavailable'}};
+ const video=v=>v.srcObject?.getVideoTracks().some(t=>t.readyState==='live'&&t.enabled&&!t.muted);
+ function syncCall(){
   panel.classList.toggle('hasPeer',panel.open&&!!video(remote)&&remote.videoWidth>0);
   local.hidden=!panel.open||!video(local);
+  speaker.hidden=more.hidden=$('mute').hidden;
+  const audio=local.srcObject?.getAudioTracks()[0];
+  noise.hidden=!audio?.getCapabilities?.().noiseSuppression;
+  noise.setAttribute('aria-pressed',String(!!audio?.getSettings().noiseSuppression));
+  if(noise.hidden&&$('share').hidden)more.hidden=true;
+  if(more.hidden)expanded(false);
+  speaker.setAttribute('aria-pressed',String(!remote.muted));
+  speaker.title=remote.muted?'Unmute call audio':'Mute call audio';speaker.setAttribute('aria-label',speaker.title);
   for(const id of ['mute','cam','end','accept','share']){
-   const button=$(id);button.title=button.textContent;button.setAttribute('aria-label',button.textContent);
-   button.classList.toggle('toggled',['Unmute','Cam off','Stop sharing'].includes(button.textContent));
+   const b=$(id);
+   if(!b.firstElementChild){
+    const label=b.textContent;b.title=label;b.setAttribute('aria-label',label);
+    b.setAttribute('aria-pressed',String(['Unmute','Camera','Stop sharing'].includes(label)));
+    paint(b,id);if(id==='share')b.append(label==='Share'?'Share screen':label);
+   }
   }
+ }
+ let drag,pos,timer;
+ function place(x,y){
+  const w=panel.clientWidth-local.offsetWidth-10,h=panel.clientHeight-local.offsetHeight-10;
+  x=Math.max(10,Math.min(w,x));y=Math.max(10,Math.min(h,y));
+  const r=nav.getBoundingClientRect();
+  if(x<r.right+6&&x+local.offsetWidth>r.left-6)y=Math.max(10,Math.min(y,r.top-local.offsetHeight-8));
+  local.style.left=x+'px';local.style.top=y+'px';pos={x,y};
+ }
+ local.onpointerdown=e=>{
+  if(!e.isPrimary||e.button!==0)return;
+  e.preventDefault();expanded(false);const r=local.getBoundingClientRect();
+  drag={id:e.pointerId,x:e.clientX-r.left,y:e.clientY-r.top};local.setPointerCapture(e.pointerId);
  };
- let timer;
- new MutationObserver(()=>{clearInterval(timer);syncCall();if(panel.open)timer=setInterval(syncCall,400)}).observe(panel,{attributes:true,attributeFilter:['open']});
+ local.onpointermove=e=>{if(drag?.id===e.pointerId)place(e.clientX-drag.x,e.clientY-drag.y)};
+ local.onlostpointercapture=local.onpointercancel=local.onpointerup=e=>{if(drag?.id===e.pointerId)drag=null};
+ new ResizeObserver(()=>{if(panel.open&&pos&&!local.hidden)place(pos.x,pos.y)}).observe(panel);
+ panel.addEventListener('pointerdown',e=>{if(!menu.contains(e.target)&&!more.contains(e.target))expanded(false)});
+ new MutationObserver(()=>{clearInterval(timer);drag=pos=null;remote.muted=false;expanded(false);local.style.left=local.style.top='';syncCall();if(panel.open)timer=setInterval(syncCall,400)}).observe(panel,{attributes:true,attributeFilter:['open']});
  for(const v of [local,remote])v.addEventListener('playing',syncCall);
- for(const id of ['mute','cam','share'])new MutationObserver(syncCall).observe($(id),{childList:true});
+ for(const id of ['mute','cam','share','end','accept'])new MutationObserver(syncCall).observe($(id),{childList:true,attributes:true,attributeFilter:['hidden']});
  syncCall();
 }
