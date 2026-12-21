@@ -1,11 +1,12 @@
+import {captures} from './capture.js?v=218';
 import {manilaDay,elapsed} from './clock.js?v=217';
-import {workspace} from './workspace.js?v=217';
-import {pictures,portrait,previews} from './photos.js?v=216';
+import {workspace} from './workspace.js?v=218';
+import {pictures,portrait,previews} from './photos.js?v=218';
 import {access} from './local.js?v=210';
 import {challenge,request,waitForApproval,storedSession} from './integration/opaque-client.mjs?v=217';
 import {database} from './integration/opaque-database.mjs?v=214';
 import {qrCanvas} from './integration/qr-render.mjs?v=210';
-import {linked} from './online.js?v=217';
+import {linked} from './online.js?v=218';
 import {filePacket} from './media.js?v=214';
 const $=id=>document.getElementById(id);
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
@@ -295,36 +296,54 @@ $('stickers').onclick=()=>{
   }
   panel('Stickers',grid);
 };
+const capture=captures({$,el,btn,panel,notice,send,pick,current:()=>cloud,review:files=>review(files,false)});
+function review(files,any){
+ const session=cloud,serial=session?.serial,caption=el('input'),list=el('div',null,'selection');
+ clearViewer();
+ caption.placeholder='Add a caption';caption.maxLength=500;
+ if(files.length===1&&!any&&/^(image|video)\//.test(files[0].type)){
+  const preview=el(files[0].type.startsWith('video')?'video':'img');
+  preview.controls=true;preview.playsInline=true;viewerURL=URL.createObjectURL(files[0]);preview.src=viewerURL;list.append(preview);
+ }
+ for(const f of files)list.append(el('small',f.name+' · '+Math.ceil(f.size/1024)+' KB'));
+ panel(session?.locked?'Send to locked chat':'Send attachment',list,...(session&&!any?[caption]:[]),btn(session?.locked?'Send privately':'Send',async()=>{
+  if(session!==cloud||serial!==session?.serial)return;
+  close();await send(files[0].name,files[0],files,caption.value.trim());
+ },'go'));
+}
 function pick(camera,any=false){
  const session=cloud,locked=!!session?.locked,input=el('input');
  input.type='file';input.multiple=!!session&&!camera&&!any;
- if(!any)input.accept=camera?'image/*':'image/*,video/*';
+ if(!any)input.accept='image/*,video/*';
  if(camera)input.setAttribute('capture','environment');
  input.onchange=guard(async()=>{
   const files=Array.from(input.files);input.value='';
   if(!files.length||session!==cloud)return;
   if(files.length>20)throw Error('Choose up to 20 items.');
-  function review(){
-   if(session!==cloud||locked!==!!session?.locked)return;
-   const serial=session?.serial,caption=el('input'),list=el('div',null,'selection');
-   caption.placeholder='Add a caption';caption.maxLength=500;
-   for(const f of files)list.append(el('small',f.name+' · '+Math.ceil(f.size/1024)+' KB'));
-   panel(locked?'Send to locked chat':'Send attachment',list,...(session&&!any?[caption]:[]),btn(locked?'Send privately':'Send',async()=>{
-    if(session!==cloud||serial!==session?.serial)return;
-    close();await send(files[0].name,files[0],files,caption.value.trim());
-   },'go'));
-  }
-  if(locked&&!session.locked)await unlockChat(review);else review();
+  const show=()=>{if(session===cloud&&locked===!!session?.locked)review(files,any)};
+  if(locked&&!session.locked)await unlockChat(show);else show();
  });
  input.click();
 }
 $('gallery').onclick=()=>pick(false);
-$('camera').onclick=()=>pick(true);
-$('mic').onclick=guard(async()=>{
- if(!window.MediaRecorder||!navigator.mediaDevices?.getUserMedia)throw Error('Microphone requires HTTPS and a supported browser.');
- await record();
-});
-$('more').onclick=()=>panel(cloud?.locked?'Private attachments':'Attachments',btn('Photos & videos',()=>pick(false)),btn('Camera',()=>pick(true)),btn('Document or file',()=>pick(false,true)),btn('Record voice',()=>$('mic').click()),...(cloud?[btn(cloud.locked?'Locked media & files':'Shared media & files',showGallery)]:[]));
+$('camera').onclick=guard(capture.camera);
+$('mic').onclick=guard(capture.voice);
+$('more').onclick=()=>{
+ const session=cloud,serial=session?.serial,search=el('input'),list=el('div',null,'fileChoices'),folder=el('input');
+ folder.type='file';folder.webkitdirectory=true;search.type='search';search.placeholder='Search files…';search.hidden=true;
+ const valid=()=>session===cloud&&serial===session?.serial&&list.isConnected&&$('sheet').open;
+ let files=[];
+ search.oninput=()=>{
+  const q=search.value.trim().toLowerCase();
+  const matches=files.filter(f=>f.webkitRelativePath.toLowerCase().includes(q));
+  list.replaceChildren(el('small',matches.length>100?'First 100 results · refine your search':matches.length+' files'));
+  for(const file of matches.slice(0,100))list.append(btn(file.webkitRelativePath,()=>{if(valid())review([file],true)}));
+ };
+ folder.onchange=()=>{if(!valid())return;files=Array.from(folder.files);search.hidden=false;search.oninput()};
+ panel('Send a file',el('small','Up to 100 MB per file'),btn('Choose a file',()=>pick(false,true),'go'),
+ ...(!session?.locked&&'webkitdirectory' in folder?[btn('Browse a folder',()=>folder.click())]:[]),
+ ...(session&&!session.locked?[btn('Share Location',locationPanel)]:[]),search,list);
+};
 $('spin').onclick=()=>{
   const input=el('textarea'),result=el('strong');input.rows=5;input.placeholder='One choice per line';input.maxLength=1000;
   const share=btn('Send result',()=>{close();return send(share.value)},'go');share.hidden=true;
@@ -337,6 +356,7 @@ $('spin').onclick=()=>{
   }),result,share);
 };
 function switchMode(session){
+ capture.stop();
   gallery.clear();clearViewer();cloud=session;clearTimeout(clockTimer);layout.reset();$('relock').hidden=true;$('body').replaceChildren();refreshProfile();if(session)showChat();version++;rows=[];reset();$('draft').value=$('search').value='';onlyPins=false;
   $('audio').hidden=$('video').hidden=!cloud;$('more').hidden=false;$('lockchat').hidden=!cloud;
   $('status').textContent=cloud?'Your partner':'On this device';render(true);
@@ -477,7 +497,7 @@ $('menu').onclick=()=>{
   panel('OurSpace',el('strong','Appearance'),modes,cloud?btn('Profiles',profiles):btn('Local files',album),...(cloud?[btn('Chat appearance',customize),btn(cloud.locked?'Locked media & files':'Shared media & files',showGallery),btn(cloud.locked?'Lock & exit':'Locked chat',()=>{close();$('lockchat').click()})]:[]),...(cloud?[btn('Load older messages',()=>{close();cloud.older()}),btn('Partner location',locationPanel)]:[]),cloud?btn('Sign out',async()=>{await cloud.logout();close();switchMode(null);await startLogin()}):btn('Connect OurSpace',()=>{close();return startLogin()}),el('small',cloud?'Sign out before leaving a shared device. Online messages are separate from local messages.':'Local messages and attachments are visible to anyone using this browser profile.'));
 };
 for(const id of ['audio','video'])$(id).onclick=guard(()=>cloud.start(id==='video'));
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=217',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=218',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
 const chat=document.querySelector('main');
 function route(hash){history.replaceState(null,'','#'+hash)}
 function showChat(){
@@ -540,32 +560,8 @@ function album(){
   const entries=rows.filter(m=>m.file).reverse();
   panel('Local files',el('small',entries.length+' attachments'),...entries.map(m=>btn(m.file.name,()=>actions(m))));
 }
-async function record(){
-  const session=cloud,serial=session?.serial;
-  const prompt=el('small','Waiting for microphone access…');
-  panel('Voice message',prompt);
-  const stream=await navigator.mediaDevices.getUserMedia({audio:true});
-  const release=()=>stream.getTracks().forEach(t=>t.stop());
-  if(!prompt.isConnected||!$('sheet').open||cloud!==session||session?.serial!==serial){release();return}
-  try{
-    const mimeType=['audio/mp4','audio/ogg;codecs=opus'].find(t=>MediaRecorder.isTypeSupported(t));const recorder=new MediaRecorder(stream,mimeType?{mimeType}:{}),parts=[];
-    let keep=false;
-    const stop=()=>{if(recorder.state!=='inactive')recorder.stop();release()};
-    $('sheet').addEventListener('close',stop,{once:true});
-    recorder.ondataavailable=e=>parts.push(e.data);
-    recorder.onstop=guard(async()=>{
-      clearTimeout(timer);release();
-      if(!keep||cloud!==session||session?.serial!==serial||!parts.length)return;
-      const type=recorder.mimeType,extension=type.includes('mp4')?'m4a':type.includes('ogg')?'ogg':'webm';
-      await send('Voice message',new File(parts,'Voice.'+extension,{type}));
-    });
-    recorder.start();const timer=setTimeout(()=>{stop();close();notice('Recording discarded at 5 minutes.')},300000);
-    prompt.textContent='Recording · close to discard · 5 min maximum';
-    $('body').append(btn(session?'Stop and send file':'Stop and save here',()=>{keep=true;stop();close()},'go'));
-  }catch(error){release();throw error}
-}
-
 function resetChannel(){
+ capture.stop();
  clearViewer();gallery.clear();rows=[];reset();clearTimeout(seenTimer);
  $('body').replaceChildren();$('quote').textContent=$('title').textContent='';
  $('draft').value=$('search').value='';onlyPins=false;

@@ -16,7 +16,11 @@ export async function prepareMessage({msg,locked,auth,request,vault,check,notice
   check();
   const type=kind(f);
   notice('Uploading '+(locked?'privately ':'')+(i+1)+' of '+files.length+'…');
-  if(locked)media.push(await vault.publish(f,type,check,notice));
+  if(locked){
+   const item=await vault.publish(f,type,check,notice);
+   if(type==='voice'&&f.seconds)item.duration=f.seconds;
+   media.push(item);
+  }
   else if(type==='file')media.push(await uploadFile(request,f));
   else{
    const form=new FormData(),voice=type==='voice';
@@ -25,7 +29,7 @@ export async function prepareMessage({msg,locked,auth,request,vault,check,notice
    const r=await auth.link('/media/publish'+(voice?'?voice=1':''),form);
    const a=await r.json();
    if(!a.publicId||!a.format)throw Error('Media was not sent.');
-   media.push(voice?{type,audioId:a.publicId,audioFormat:a.format,duration:a.duration||0}
+   media.push(voice?{type,audioId:a.publicId,audioFormat:a.format,duration:a.duration||f.seconds||0}
      :{type,mediaId:a.publicId,mediaFormat:a.format,width:a.width||0,height:a.height||0,duration:a.duration||0});
   }
  }

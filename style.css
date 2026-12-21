@@ -387,3 +387,51 @@ main.details #tools{display:none}
  #recents{max-width:clamp(204px,38dvh,272px)}
  .options{padding-top:11px;margin-top:12px}
 }
+
+/* Android composer */
+#composer #more,#composer #mic{background:#88997a;color:#fff;border-radius:9px}
+#composer #more{order:0;width:29px;height:29px;min-height:29px;margin:0 7px 0 3px}
+#composer #more svg{background:transparent;color:white;width:22px;height:22px;stroke-width:3.7}
+#composer #mic{width:36px;height:36px}
+#composer #camera,#composer #gallery,#composer #stickers{color:#e96b96}
+#composer #camera{display:grid}
+#recordBar,#recordBar>div{display:flex;align-items:center}
+#recordBar{background:#f9eef3;padding:5px 2px;border-radius:22px;color:#593044}
+#recordBar>div{background:#ffbfd8;border-radius:24px;height:48px;flex:1;min-width:0;padding-right:12px}
+#recordBar button{width:48px;height:48px;display:grid;place-items:center;flex:none}
+#recordBar svg{width:25px;height:25px}
+#pauseVoice svg{stroke-width:4}
+#pauseVoice.paused svg{display:none}
+#pauseVoice.paused::after{content:'▶';font-size:18px}
+#levels{min-width:0;flex:1;height:30px}
+#elapsed{font-variant-numeric:tabular-nums;padding-left:8px}
+[data-mode=Dark] #recordBar,[data-mode=OLED] #recordBar{background:#28212c;color:#ffb6d3}
+#recordBar>div{color:#593044}
+.cameraView,.selection video,.selection img{width:100%;max-height:50dvh;object-fit:contain;background:#111}
+.selection:has(video,img){max-height:55dvh}
+#sheet .lens button{font-size:15px;flex:1;padding:8px}
+
+/* Partner profile */
+[data-mode=Light] #details{--panel:#fff;--chip:#f1f1f1;--text:#111;--muted:#666;--active:#dadada;--brand:#171717}
+#details .bar{min-height:54px;padding:6px 0 0}
+#details .bar button{border-radius:12px;width:48px;height:48px;background:var(--chip)}
+#details #contact{position:relative;padding:18px 0 12px}
+#details #bigFace{width:78px;height:78px;box-shadow:none;margin:0 auto 10px}
+#mood{position:absolute;top:10px;left:calc(50% + 13px);background:var(--panel);border:1px solid var(--rule);border-radius:18px;width:38px;height:32px;font-size:21px}
+#details #contactName{font-size:23px;font-weight:700}
+#details #lastActive{font-size:14px;padding-top:4px}
+#details .shortcuts{gap:6px;padding:0 0 14px}
+#details .shortcuts button{font-size:clamp(11px, .94vw,13px);font-weight:400}
+#details .shortcuts svg{width:100%;height:48px;border-radius:15px;padding:12px;background:var(--chip)}
+#details .albumTitle h2{font-size:24px;font-weight:550}
+#details .albumTabs button{border:none;border-radius:12px;font-size:13px}
+#details .options h2{font-size:12px;letter-spacing:.7px;color:var(--muted)}
+#details .options .item{min-height:48px;font-size:15px}
+#details .options .item:after{content:'›';margin-left:auto;color:var(--muted)}
+@media(max-width:400px){#composer button{width:28px}#composer #more{margin:0 2px}#composer #draft{padding-left:8px}}
+.fileChoices{display:grid;gap:6px;max-height:38dvh;overflow:auto}
+.fileChoices button{text-align:left;overflow-wrap:anywhere}
+.tile.voice{display:flex;align-items:center;gap:9px;padding:6px 10px}
+.tile.voice span:first-child{display:grid;place-items:center;border-radius:50%;width:32px;height:32px;background:#ffbfd8;color:#593044;flex:none}
+.tile.voice progress{flex:1;min-width:0;height:7px;accent-color:#aa4774}
+.tile.voice span:last-child{font-size:12px;font-variant-numeric:tabular-nums}

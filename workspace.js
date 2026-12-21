@@ -25,6 +25,8 @@ export function workspace({$,portrait,pictures,describe,gallery,session,handlers
  $('railChats').onclick=()=>$('openList').click();
  $('editProfile').onclick=()=>{collapse();handlers.account()};
  $('listSettings').onclick=()=>$('menu').click();
+ $('chatQuick').onclick=()=>$('regular').click();
+ $('quickLock').onclick=()=>$('lockchat').click();
  $('messageNow').onclick=()=>{collapse();$('endSearch').click();if(!$('unpinView').hidden)$('pins').click();$('draft').focus()};
  document.addEventListener('keydown',e=>{
   if(root.hidden||$('sheet').open||$('call').open||e.key!=='Escape')return;
@@ -51,7 +53,14 @@ export function workspace({$,portrait,pictures,describe,gallery,session,handlers
  function jumpState(){$('jump').hidden=feed.scrollHeight-feed.scrollTop-feed.clientHeight<240}
  feed.addEventListener('scroll',jumpState,{passive:true});
  $('jump').onclick=()=>feed.scrollTop=feed.scrollHeight;
+ let moodTimer;
  function profile(me,peer){
+  clearTimeout(moodTimer);
+  const lifetime=Number(peer.moodAt)+86400000-Date.now();
+  $('mood').textContent=lifetime>0?String(peer.emoji||'').slice(0,16):'';
+  $('mood').hidden=!$('mood').textContent;
+  if(!$('mood').hidden)moodTimer=setTimeout(()=>{$('mood').hidden=true},lifetime);
+
   $('listName').textContent=$('contactName').textContent=peer.nickname||'Your partner';
   $('ownName').textContent=me.nickname||'My profile';
   for(const id of ['listFace','bigFace'])portrait($(id),peer);
@@ -71,7 +80,7 @@ export function workspace({$,portrait,pictures,describe,gallery,session,handlers
   $('regular').setAttribute('aria-current',String(!locked));
   $('privateRow').setAttribute('aria-current',String(locked));
   $('lockHint').textContent=locked?'Unlocked on this device':'PIN required';
-  $('lockText').textContent=locked?'Lock & exit':'Locked chat';
+  $('quickText').textContent=$('lockText').textContent=locked?'Lock & exit':'Locked chat';
   $('pinsText').textContent=pinned?'All messages':'Pinned messages';
   $('unpinView').hidden=!pinned;
   $('mediaLabel').textContent=locked?'Locked album':'Shared album';

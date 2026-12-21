@@ -26,7 +26,45 @@ export function portrait(node,profile,cover=false){
 export function previews(getSession,open){
  const cache=new Map(),queue=[];
  let running=0,epoch=0;
+ let playback;
+ function stopAudio(){
+  const a=playback;playback=null;
+  if(!a)return;
+  a.player.pause();if(a.url)URL.revokeObjectURL(a.url);
+  a.button.textContent='▶';a.progress.value=0;
+ }
+ function voice(tile,message,index,part){
+  const key=message.id+':'+index,button=document.createElement('span'),progress=document.createElement('progress'),time=document.createElement('span');
+  const label=n=>Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0');
+  button.textContent='▶';progress.value=0;progress.max=1;time.textContent=message.duration?label(message.duration):'Voice';
+  tile.replaceChildren(button,progress,time);tile.setAttribute('aria-label','Play or pause voice message');
+  if(playback?.key===key){Object.assign(playback,{button,progress,time});button.textContent=playback.player.paused?'▶':'Ⅱ'}
+  tile.onclick=async e=>{
+   e.stopPropagation();
+   const session=getSession();if(!session)return;
+   let a=playback;
+   try{
+    if(a?.key===key){
+     if(!a.url)return;
+     if(a.player.paused)await a.player.play();else a.player.pause();
+     return;
+    }
+    stopAudio();
+    const player=new Audio();a=playback={key,player,button,progress,time};
+    button.textContent='…';
+    const blob=part.file?(await session.download(message)).blob:await session.asset(message,index,false);
+    if(playback!==a||session!==getSession())return;
+    player.src=a.url=URL.createObjectURL(blob);
+    player.onplay=()=>a.button.textContent='Ⅱ';
+    player.onpause=()=>a.button.textContent='▶';
+    player.onended=()=>{if(playback===a)stopAudio()};
+    player.ontimeupdate=()=>{if(player.duration>0)a.progress.value=player.currentTime/player.duration;a.time.textContent=label(player.currentTime)};
+    await player.play();
+   }catch{if(playback===a){stopAudio();open(message,index)}}
+  };
+ }
  function clear(){
+  stopAudio();
   epoch++;queue.length=0;observer.disconnect();
   for(const item of cache.values())if(item.src)URL.revokeObjectURL(item.src);
   cache.clear();
@@ -80,6 +118,7 @@ export function previews(getSession,open){
    tile.mediaData={message,index,part};
    tile.onclick=e=>{e.stopPropagation();open(message,index)};
    tile.textContent=part.type==='voice'?'▶  Voice message'+(message.duration?' · '+Math.round(message.duration)+'s':''):part.file&&part.file.bytes>5000000?'Tap to view':'Loading…';
+   if(part.type==='voice')voice(tile,message,index,part);
    box.append(tile);
    if(part.type!=='voice'&&(!part.file||part.file.bytes<=5000000&&part.type==='image'))observer.observe(tile);
    else if(part.type==='video')tile.textContent='Open video';
