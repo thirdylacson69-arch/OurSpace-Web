@@ -113,7 +113,7 @@ export function previews(getSession,open){
  function tiles(message,filter){
   const box=document.createElement('div');box.className='tiles';
   pictures(message).forEach((part,index)=>{
-   if(filter==='visual'?part.type==='voice':filter&&part.type!==filter)return;
+   if(filter==='moment'?index>=3:filter==='visual'?part.type==='voice':filter&&part.type!==filter)return;
    const tile=document.createElement('span');tile.className='tile '+part.type;
    tile.mediaData={message,index,part};
    tile.onclick=e=>{e.stopPropagation();open(message,index)};

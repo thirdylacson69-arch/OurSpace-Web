@@ -2,12 +2,12 @@ import {memories} from './memories.js?v=223';
 import {captures} from './capture.js?v=218';
 import {manilaDay,elapsed} from './clock.js?v=217';
 import {workspace} from './workspace.js?v=223';
-import {pictures,portrait,previews} from './photos.js?v=218';
+import {pictures,portrait,previews} from './photos.js?v=224';
 import {access} from './local.js?v=210';
 import {challenge,request,waitForApproval,storedSession} from './integration/opaque-client.mjs?v=217';
 import {database} from './integration/opaque-database.mjs?v=214';
 import {qrCanvas} from './integration/qr-render.mjs?v=210';
-import {linked} from './online.js?v=223';
+import {linked} from './online.js?v=224';
 import {filePacket} from './media.js?v=214';
 const $=id=>document.getElementById(id);
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
@@ -208,10 +208,6 @@ function markVisible(){
  },550);
 }
 let previousScroll=0;
-function headerVisibility(){
- const feed=$('feed'),thread=$('stage').parentElement;
- thread.classList.toggle('readingHistory',feed.scrollHeight-feed.clientHeight-feed.scrollTop>64);
-}
 function readEarlier(){
  if(!cloud||selection||onlyPins||$('search').value||$('sheet').open)return;
  return cloud.older();
@@ -220,7 +216,7 @@ $('feed').addEventListener('scroll',()=>{
  markVisible();
  const feed=$('feed'),y=feed.scrollTop;
  if(y<160&&y<previousScroll)readEarlier();
- previousScroll=y;headerVisibility();
+ previousScroll=y;
 },{passive:true});
 $('feed').addEventListener('wheel',e=>{
  if(e.deltaY<0&&$('feed').scrollTop<=0)readEarlier();
@@ -293,6 +289,74 @@ $('deleteSelected').onclick=async()=>{
   if(valid()){stopSelection();render();notice('Could not delete all selected messages.')}
  }
 };
+function callInfo(text){
+ const match=/^☎ OurSpace call · (Video call|Voice call)\n([^\n]+)\n([\s\S]+)$/.exec(text);
+ return match&&{video:match[1]==='Video call',title:match[1],outcome:match[2],started:match[3]};
+}
+function cardBadge(kind){
+ const paths={
+  video:'M12 13H21Q24 13 24 16V24Q24 27 21 27H12Q9 27 9 24V16Q9 13 12 13 M25 17L31 13V27L25 23Z',
+  voice:'M12 9Q8 11 10 17Q14 27 24 30Q30 32 31 27L25 22Q23 21 21 24Q15 22 15 17Q19 15 17 12L14 9Z',
+  file:'M12 8H23L29 14V31H12ZM23 8V14H29M20 17V25M16 21L20 25L24 21'
+ };
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),path=document.createElementNS(svg.namespaceURI,'path');
+ svg.setAttribute('viewBox','0 0 40 40');svg.setAttribute('class','recordBadge '+kind);svg.setAttribute('aria-hidden','true');
+ path.setAttribute('d',paths[kind]);svg.append(path);return svg;
+}
+function recordCard(b,call,packet){
+ const details=el('span',null,'recordDetails'),kind=call?(call.video?'video':'voice'):'file';
+ delete b.dataset.skin;b.classList.add('record',call?'callRecord':'fileRecord');
+ if(call){
+  if(/^(Missed|Declined|Call not connected)/.test(call.outcome))b.classList.add('missed');
+  details.append(el('b',call.title),el('span',call.outcome),el('span',call.started));
+  if(cloud)details.append(el('span','Call back','callback'));
+ }else{
+  const size=packet.bytes>=1048576?(packet.bytes/1000000).toFixed(1)+' MB':(packet.bytes/1024).toFixed(1)+' KB';
+  details.append(el('b',packet.name),el('span',size+' · Tap to download'));
+ }
+ b.append(cardBadge(kind),details);
+}
+async function downloadDocument(m,b){
+ if(!cloud||b?.dataset.downloading)return;
+ const session=cloud,serial=session.serial;
+ if(b){b.dataset.downloading='true';b.setAttribute('aria-busy','true')}
+ try{
+  const {blob,name}=await session.download(m);
+  if(session!==cloud||serial!==session.serial)return;
+  const a=el('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+ }finally{if(b){delete b.dataset.downloading;b.removeAttribute('aria-busy')}}
+}
+function momentCards(m,parts){
+ const own=m.sender===mine(),count=parts.length,grid=count>=4,shown=Math.min(count,3);
+ const group=gallery.tiles(m,'moment'),tiles=Array.from(group.children);
+ group.classList.add('moments');
+ const w=148,spread=count===1?0:Math.floor(w*.38),outer=w+spread+18;
+ let y=grid?34:9,previous=0;
+ for(let j=0;j<shown;j++){
+  const index=grid?shown-1-j:j,tile=tiles[index],part=parts[index];
+  const h=!grid&&part.width>0&&part.height>0?Math.round(w*Math.max(.76,Math.min(4/3,part.height/part.width))):Math.floor(w*4/3);
+  if(j)y+=grid?10:previous-Math.floor(Math.min(previous,h)*.35);
+  const offset=grid?[spread,0,spread/2][j]:j%2===0?spread:0;
+  const left=9+(own?offset:spread-offset);
+  tile.style.left=100*left/outer+'%';tile.style.width=100*w/outer+'%';
+  tile.style.aspectRatio=w+'/'+h;tile.style.transform='rotate('+((own?1:-1)*[4,-4,3.5][j])+'deg)';
+  tile.style.zIndex=j+1;tile.style.marginTop=100*y/outer+'%';
+  tile.classList.add('moment');
+  if(grid)tile.onclick=e=>{e.stopPropagation();openMedia(m,0)};
+  const seconds=Math.max(0,Math.floor(Number(part.duration)||0));
+  if(part.type==='video')tile.dataset.badge=seconds?'▶  '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0'):'▶';
+  else if(Math.min(part.width,part.height)>=720)tile.dataset.badge='HD';
+  previous=h;
+ }
+ group.style.aspectRatio=outer+'/'+(y+previous+9);
+ group.style.setProperty('--width',outer+'px');
+ if(grid){
+  const clips=parts.filter(p=>p.type==='video').length;
+  group.append(el('span',(own?'You sent ':'Received ')+count+(clips===count?' videos':clips?' items':' photos'),'albumTag'));
+ }
+ return group;
+}
 function render(bottom=false){
   gallery.reset();
 
@@ -306,9 +370,14 @@ function render(bottom=false){
   const face=Number(localStorage.getItem(fontKey()))||0;
   for(const m of rows){
     if(onlyPins&&!m.pin||!describe(m).toLowerCase().includes(q))continue;
+    const call=callInfo(m.text),packet=filePacket(m.text);
     const b=btn('',e=>{
-     if(!e.detail||filePacket(m.text)||m.file)return actions(m,b);
-     if(m.text.startsWith('☎ OurSpace call')&&cloud)return cloud.start(m.text.includes('Video call'));
+     if(packet&&cloud)return downloadDocument(m,b);
+     if(call&&cloud){
+      if(!e.detail||e.target.closest('.callback'))return cloud.start(call.video);
+      return;
+     }
+     if(!e.detail||m.file)return actions(m,b);
      b.classList.toggle('expandedTime');
     },'bubble'+(m.sender===mine()?' mine':''));
     if(selection){
@@ -357,7 +426,8 @@ function render(bottom=false){
     if(m.pin)b.append(el('small','Pinned'));
     const art=text.match(/^\[\[ourspace_sticker:v1:(\d{2,3})\]\]$/);
     const card=spinCard(text,m.timestamp);
-    if(card){delete b.dataset.skin;b.classList.add('spinResult');b.append(card)}
+    if(call||packet)recordCard(b,call,packet);
+    else if(card){delete b.dataset.skin;b.classList.add('spinResult');b.append(card)}
     else if(art&&Number(art[1])<142){
       const img=el('img');img.src='art/'+String(+art[1]).padStart(2,'0')+'.webp';img.alt='Sticker';img.width=136;img.height=136;b.classList.add('art');b.append(img);
     }else{
@@ -366,15 +436,17 @@ function render(bottom=false){
       }
       const parts=pictures(m),label=describe(m);
       if(parts.length&&cloud){
-       b.classList.add('visual');b.append(gallery.tiles(m));
+       b.classList.add('visual');
+       if(parts.every(p=>p.type==='image'||p.type==='video')){
+        b.classList.add('photoRecord');b.append(momentCards(m,parts));
+       }else b.append(gallery.tiles(m));
        if(!parts[0].file&&label&&!/^(📷 Photo|▶ Video|▶ Voice message|Album · [0-9]+ items)$/.test(label))b.append(el('span',label));
       }else b.append(el('span',label));
     }
-    if(cloud&&text.startsWith('☎ OurSpace call'))b.append(el('strong','↗ Call back','callback'));
     if(cloud&&m.sender===cloud.peer&&!m.seen)b.dataset.unseen=m.id;
     const receipt=cloud&&m.sender===mine()?(m.seen?' · Seen':m.delivered?' · Delivered':' · Sent'):'';
     
-    if(m.timestamp){b.title=new Date(m.timestamp).toLocaleString();b.append(el('small',(m.edited?'Edited · ':'')+new Date(m.timestamp).toLocaleString([],{hour:'2-digit',minute:'2-digit'})+receipt,'stamp'))}
+    if(m.timestamp){b.append(el('small',(m.edited?'Edited · ':'')+new Date(m.timestamp).toLocaleString([],{hour:'2-digit',minute:'2-digit'})+receipt,'stamp'))}
     if(receipt&&m.timestamp)b.lastChild.dataset.delivery=receipt.slice(3);
     const reacts=Object.values(m.reactions||{}).filter(x=>typeof x==='string').slice(0,2).join('');
     if(reacts)b.append(el('span',reacts,'react'));
@@ -391,7 +463,7 @@ function render(bottom=false){
    const match=Array.from(feed.querySelectorAll('[data-message-id]')).find(b=>b.dataset.messageId===anchor.dataset.messageId);
    if(match)feed.scrollTop+=match.getBoundingClientRect().top-anchorTop;
   }
-  previousScroll=feed.scrollTop;headerVisibility();markVisible();
+  previousScroll=feed.scrollTop;markVisible();
 }
 async function local(bottom=false){
   const v=++version,data=await access('getAll');
@@ -436,7 +508,7 @@ function actions(m,source){
     }
     items.push(btn(m.pin?'Unpin':'Pin',()=>{close();return cloud?cloud.pin(m,describe(m)):save({...m,pin:!m.pin})}));
   }
-  if(cloud&&filePacket(m.text))items.push(btn('Download',async()=>{const session=cloud,serial=session.serial,{blob,name}=await session.download(m);if(session!==cloud||serial!==session.serial)return;const a=el('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}));
+  if(!source&&cloud&&filePacket(m.text))items.push(btn('Download',()=>downloadDocument(m)));
   if(m.edited&&cloud)items.push(btn('Edit history',async()=>{
    const session=cloud,serial=session.serial,history=await session.history(m);
    if(session!==cloud||session.serial!==serial||!$('sheet').open)return;
@@ -448,9 +520,10 @@ function actions(m,source){
     const a=el('a','Download '+m.file.name);a.href=URL.createObjectURL(m.file);urls.push(a.href);a.download=m.file.name;items.push(a);
     if(/^(audio|video)\//.test(m.file.type)){const player=el(m.file.type.split('/')[0]);player.src=a.href;player.controls=true;items.push(player)}
   }
-  if(call&&cloud)items.push(btn('Call back',()=>{close();return cloud.start(m.text.includes('Video call'))}));
+  if(!source&&call&&cloud)items.push(btn('Call back',()=>{close();return cloud.start(m.text.includes('Video call'))}));
   if(cloud&&m.sender===mine())items.push(btn('Delete',()=>beginSelection(m)));
   if(!cloud)items.push(btn('Delete',async()=>{close();await access('delete',m.id);await local()}));
+  if(source&&!items.length)return;
   if(source&&items.length){
    const menu=el('div',null,'messageMenu'+(m.sender===mine()?' outgoing':''));
    const reactions=items.findIndex(node=>node.classList.contains('row'));
@@ -553,8 +626,8 @@ function spinCard(text,timestamp){
   if(!Array.isArray(options)||options.length>12||!options.includes(winner)||!options.every(x=>typeof x==='string'&&x.length<=28))return;
   const card=el('span',null,'spinCard');
   card.append(el('b','🎡  Spin the Wheel'),el('span','Automatic spin result'),el('hr'),el('b','Wheel options'));
-  for(const x of options)card.append(el(x===winner?'b':'span',(x===winner?'✓  ':'·  ')+x));
-  card.append(el('hr'),el('span','The wheel landed on'),el('strong',winner),el('span','✓  Spin completed   '+new Date(timestamp).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})));
+  for(const x of options)card.append(el(x===winner?'b':'span',(x===winner?'✓  ':'•  ')+x));
+  card.append(el('hr'),el('span','The wheel landed on'),el('strong',winner),el('span','✓  Spin completed'+(timestamp>0?'   '+new Date(timestamp).toLocaleTimeString([],{hour:'numeric',minute:'2-digit',hour12:true}):'')));
   return card;
  }catch{return}
 }
@@ -832,7 +905,7 @@ $('menu').onclick=()=>{
 };
 $('video').onclick=guard(()=>cloud.start(true));
 $('video').oncontextmenu=e=>{e.preventDefault();if(cloud)panel('Call',btn('Voice call',()=>{close();return cloud.start(false)}),btn('Video call',()=>{close();return cloud.start(true)}))};
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=223',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=224',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
 const chat=document.querySelector('main');
 function route(hash){history.replaceState(null,'','#'+hash)}
 function showChat(){

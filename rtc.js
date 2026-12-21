@@ -3,9 +3,83 @@ function sessionId(){
   const t=Date.now().toString(16).padStart(12,'0');
   return t.slice(0,8)+'-'+t.slice(8)+'-7'+crypto.randomUUID().slice(15);
 }
+// Match CallHistory.bubbleKey on Android so both participants react to one record.
+function callKey(id){
+ if(!/^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(id))return null;
+ const hex=id.replaceAll('-',''),alphabet='-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz';
+ const high=BigInt('0x'+hex.slice(0,16)),low=BigInt('0x'+hex.slice(16));
+ let key='';
+ for(const shift of [58,52,46,40,34,28,22,16,6,0])key+=alphabet[Number(high>>BigInt(shift)&63n)];
+ for(let shift=54;shift>=0;shift-=6)key+=alphabet[Number(low>>BigInt(shift)&63n)];
+ return key;
+}
+const two=n=>String(n).padStart(2,'0');
+function callText(s,state,seconds){
+ const elapsed=(seconds>=3600?Math.floor(seconds/3600)+' h ':'')+(seconds>=3600?two(Math.floor(seconds/60)%60):Math.floor(seconds/60))+' min '+two(seconds%60)+' sec';
+ const outcome=state==='declined'?'Declined call':s.connected?'Completed · '+elapsed:s.answered?'Call not connected':'Missed call';
+ const date=new Date(s.started);
+ return '☎ OurSpace call · '+(s.video?'Video':'Voice')+' call\n'+outcome+'\nStarted '+date.toLocaleDateString('en-US',{month:'short',day:'numeric'})+', '+date.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
+}
+function recap(video,seconds,react){
+ const element=(name,text)=>{const n=document.createElement(name);if(text!=null)n.textContent=text;return n};
+ const modal=element('dialog'),box=element('section'),wave=element('div'),done=element('button','Back to chat');
+ modal.className='callRecap';modal.setAttribute('aria-label','Call summary');wave.className='soundWave';
+ for(const side of [-1,1]){
+  const group=element('span');
+  for(const [i,h] of [3,6,12,9,19,32,16,25,10,7,14,5].entries()){
+   const bar=element('i');bar.style.height=h*2+'px';bar.style.opacity=1-i*15/255;group.append(bar);
+  }
+  wave.append(group);if(side<0)wave.append(element('b','♥'));
+ }
+ box.append(element('small','OURSPACE'),wave,element('div',(video?'Video':'Voice')+' call ended'),
+  element('time',[Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(two).join(':')),element('span','Time together'));
+ if(react){
+  const card=element('section'),grid=element('div');
+  card.append(element('b','How was the mood of your call?'),grid,element('small','Tap to react to this call in chat'));
+  for(const [emoji,label] of [['🥰','Loved'],['😆','Amused'],['😮','Surprised'],['😢','Sad'],['😡','Angry'],['❤️','Love']]){
+   const face=element('button',emoji);face.setAttribute('aria-label',label);
+   face.onclick=()=>{modal.close();react(emoji)};grid.append(face);
+  }
+  box.append(card);
+ }
+ done.onclick=()=>modal.close();box.append(done);modal.append(box);document.body.append(modal);
+ modal.onclose=()=>modal.remove();modal.showModal();modal.scrollTop=0;return modal;
+}
 export function calls({D,ref,uid,peer,watch,notice,relay,channel='calls'}){
   const path=ref(channel+'/current'),modal=$('call');
   let active=null,latest=null,queue=Promise.resolve(),disposed=false;
+  let summary;
+  function finish(s,state){
+    if(!s||s.finished||disposed||!s.claimed)return;
+    s.finished=true;
+    const key=callKey(s.id),seconds=s.connected?Math.max(0,Math.floor((Date.now()-s.connected)/1000)):0;
+    const root=(channel==='lockedCalls'?'lockedMessages':'messages')+'/'+key;
+    const text=callText(s,state,seconds);
+    // Only the originating device creates the chat entry. Never overwrite an existing row.
+    if(s.outgoing&&key){
+      D.runTransaction(ref(root),current=>{
+        if(disposed||current!=null)return;
+        return {sender:uid,text,timestamp:D.serverTimestamp()};
+      }).catch(()=>{if(!disposed)notice('Call ended. Could not save the call record.')});
+    }
+    if(!s.connected||document.hidden||active)return;
+    const mood=async emoji=>{
+      try{
+        const until=Date.now()+45000;
+        for(let delay=400;!disposed&&Date.now()<until;delay=Math.min(4000,delay*2)){
+          const row=(await D.get(ref(root))).val();
+          if(disposed)return;
+          if(row){
+            if(row.deleted||row.sender!==(s.outgoing?uid:peer)||!row.text?.startsWith('☎ OurSpace call · '))break;
+            await D.set(ref(root+'/reactions/'+uid),emoji);return;
+          }
+          await new Promise(resolve=>setTimeout(resolve,delay));
+        }
+      }catch{}
+      if(!disposed)notice('Call mood could not be sent.');
+    };
+    summary=recap(s.video,seconds,key?mood:null);
+  }
   function stop(){
     const s=active;active=null;
     clearTimeout(s?.timer);clearInterval(s?.beat);clearInterval(s?.stats);
@@ -22,11 +96,20 @@ export function calls({D,ref,uid,peer,watch,notice,relay,channel='calls'}){
   }
   async function end(){
     const s=active;stop();
-    if(s&&s.claimed)try{await patch(s,{state:s.incoming?'declined':'ended'})}catch{notice('Call closed locally.')}
+    if(!s?.claimed)return;
+    const state=s.incoming?'declined':'ended';
+    try{await patch(s,{state});finish(s,state)}
+    catch{
+      if(disposed)return;
+      if(latest?.sessionId===s.id&&['declined','ended'].includes(latest.state))finish(s,latest.state);
+      else if(s.connected)finish(s,state);
+      else notice('Call closed locally.');
+    }
   }
   function fail(s){if(s&&active===s){notice('Could not connect. Check permissions or network.');end()}}
   function open(id,incoming,video){
-    const s=active={id,incoming,video,claimed:incoming,seen:new Set()};
+    summary?.close();
+    const s=active={id,incoming,video,outgoing:!incoming,started:Date.now(),claimed:incoming,seen:new Set()};
     $('accept').hidden=!incoming;$('end').textContent=incoming?'Decline':'End';
     $('state').textContent=incoming?'Incoming '+(video?'video':'voice')+' call':'Preparing call…';
     $('mute').textContent='Mute';$('cam').textContent='Camera';$('share').textContent='Share';
@@ -62,7 +145,7 @@ export function calls({D,ref,uid,peer,watch,notice,relay,channel='calls'}){
     pc.onconnectionstatechange=()=>{
       if(active!==s)return;
       $('state').textContent=pc.connectionState;
-      if(pc.connectionState==='connected'){clearTimeout(s.timer);controls(true)}
+      if(pc.connectionState==='connected'){s.connected??=Date.now();clearTimeout(s.timer);controls(true)}
       if(pc.connectionState==='failed')fail(s);
     };
     pc.onicecandidate=e=>{
@@ -110,6 +193,13 @@ export function calls({D,ref,uid,peer,watch,notice,relay,channel='calls'}){
     if(!peer||peer===uid)return;
     watch(channel+'/current',v=>{
       latest=v;
+      if(active?.id&&active.id===v?.sessionId){
+        if(Number.isFinite(v.createdAt))active.started=v.createdAt;
+        if(v.answer)active.answered=true;
+        if(active.claimed&&['declined','ended','missed','cancelled'].includes(v.state)){
+          const s=active;stop();finish(s,v.state);return;
+        }
+      }
       if(active?.claimed&&(active.id!==v?.sessionId||!['ringing','accepted'].includes(v?.state)||(active.incoming&&!active.answering&&v.state==='accepted')))stop();
       if(!active&&v?.state==='ringing'&&v.caller===peer&&v.callee===uid&&v.offer&&Date.now()-v.createdAt<60000)open(v.sessionId,true,v.kind==='video');
       if(active&&active.id===v?.sessionId)enqueue(active,v);
@@ -146,6 +236,7 @@ export function calls({D,ref,uid,peer,watch,notice,relay,channel='calls'}){
       track.onended=()=>s.restore().catch(()=>fail(s));await sender.replaceTrack(track);$('share').textContent='Stop sharing';
     }catch{s.screen?.getTracks().forEach(t=>t.stop());s.screen=null;$('state').textContent='Screen unavailable'}
   };
-  return {listen,start,stop(){disposed=true;stop()}};
+  return {listen,start,stop(){disposed=true;summary?.close();stop()}};
 }
+
 
