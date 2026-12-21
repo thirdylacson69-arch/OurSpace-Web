@@ -1135,24 +1135,40 @@ body:is(:has(#relock:not([hidden])),[data-mode=Dark] body,[data-mode=OLED] body)
 #sheet .moodPanel button[aria-pressed=true]{border-color:var(--accent);background:var(--wash)}
 #sheet .moodPanel button:active{transform:scale(.94)}
 
+
+main.details #details:has(>.sideMedia){padding:0;overflow:hidden;display:flex;gap:0}
 #details:has(>.sideMedia)>:not(.sideMedia){display:none!important}
-#details:has(>.sideMedia){padding:0 15px var(--bottom);overflow-y:auto;overscroll-behavior:contain}
-#details .sideMedia{width:100%;flex:none;min-width:0;text-align:left;color:var(--text);padding-bottom:20px}
-.sideMediaHead{display:flex;align-items:center;gap:10px;min-height:62px}
-.sideMediaHead strong{font-size:17px;line-height:1.25}
-#details .sideMedia button{min-width:0;margin:0;background:transparent;color:inherit;box-shadow:none;border:0}
-#details .sideMediaHead button{font:22px/1 system-ui;padding:8px;width:40px;border-radius:50%}
-#details .sideMedia .mediaBar{position:sticky;top:0;z-index:2;background:var(--panel);display:flex;gap:0;padding:4px;border-radius:16px;background:var(--chip)}
-#details .sideMedia .mediaBar button{flex:1;padding:10px 3px;border-radius:13px;font-size:14px}
-#details .sideMedia .mediaBar button[aria-pressed=true]{background:var(--active);font-weight:700}
-#details .sideMedia .filters{display:flex;gap:6px;padding:13px 0 0;flex-wrap:wrap}
+#details .sideMedia{position:relative;display:flex;flex-direction:column;flex:1;min-height:0;width:100%;text-align:left;background:white;color:#141414;font:14px/1.25 Roboto,Arial,sans-serif}
+#details .sideMedia button{background:none;border:0;box-shadow:none;color:inherit;padding:0;margin:0;min-width:0;font:inherit;letter-spacing:normal}
+#details .sideMedia button:active{opacity:.68}
+.sideMediaHead{display:flex;align-items:center;height:70px;padding:0 4%;gap:7px}
+.sideMediaHead strong{font-size:19px;letter-spacing:-.35px}
+#details .sideMediaHead button{font:28px Arial;width:32px}
+#details .sideMedia :is(.filters,.mediaBar){display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:5px 3.8%;background:white;flex:none}
 #details .sideMedia .filters[hidden]{display:none}
-#details .sideMedia .filters :is(select,button){background:var(--chip);color:inherit;border:0;border-radius:12px;min-width:0;padding:9px 8px;font:500 12px system-ui}
-#details .sideMedia .filters select{flex:1;max-width:100%}
-#details .sideMedia .filters button[aria-pressed=true]{background:var(--brand);color:var(--panel)}
-.sideMedia small{padding:12px 2px;font-size:12px;color:var(--muted)}
-#details .sideMedia .collection{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;align-content:start;overflow:visible;max-height:none;padding:0}
-#details .sideMedia .collection button.mediaTile,#details .sideMedia .mediaTile .tile{display:grid;place-items:center;position:relative;width:100%;height:auto;min-height:0;aspect-ratio:1;padding:0;overflow:hidden;border-radius:11px;background:var(--chip);font-size:11px}
+#details .sideMedia .filters button{background:#f3f2f1;border-radius:17px;color:#444;height:44px;font-size:13px}
+.sideMedia>small{margin:6px 4% 12px;font-size:11px;color:#666;opacity:1}
+#details .sideMedia .collection{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-content:start;gap:2px;min-height:0;max-height:none;flex:1;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:0}
+#details .sideMedia :is(.mediaTile,.mediaTile .tile){position:relative;display:grid;place-items:center;width:100%;height:auto;min-height:0;aspect-ratio:1;overflow:hidden;border-radius:0;background:#f4f2f1;font-size:11px;padding:0;transform:none}
 .sideMedia .tile img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-#details .sideMedia .collection button:not(.mediaTile){grid-column:1/-1;text-align:left;overflow-wrap:anywhere;padding:14px 12px;background:var(--chip);border-radius:14px;font:500 14px/1.4 system-ui;white-space:normal}
-#details .sideMedia button:hover{filter:brightness(.93)}
+#details .sideMedia .mediaBar{padding-bottom:max(12px,var(--bottom));margin:0}
+#details .sideMedia .mediaBar button{display:grid;justify-items:center;align-content:center;gap:3px;border-radius:15px;height:50px;font-size:11px;color:#666}
+#details .sideMedia :is(.mediaBar,.filters) button[aria-pressed=true]{background:#ffebef;color:#914b62}
+#details .sideMedia svg{width:20px;height:20px;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round}
+#details .sideMedia .mediaRow{grid-column:1/-1;display:flex;align-items:center;text-align:left;gap:12px;min-height:75px;margin:0 3.5% 6px;background:#f7f2f1;color:#40383a;overflow:hidden;border-radius:16px}
+.mediaRow>span:first-child{width:18%;align-self:stretch;background:#e7eddf;display:grid;place-items:center;color:#5d6556;flex:none;position:relative}
+.mediaRow img{position:absolute;width:100%;height:100%;object-fit:cover}
+.mediaRow>span+span{min-width:0;padding-right:10px}
+.mediaRow>span+span span{overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:13px}
+.mediaRow small{font-size:11px;overflow:hidden;text-overflow:ellipsis}
+.senderMask{position:absolute;inset:0;background:#0009;display:flex;align-items:end;z-index:10}
+.senderSheet{width:100%;height:73%;max-height:100%;display:flex;flex-direction:column;background:#fffbf7;color:#393433;border-radius:24px;padding:12px 4.4% 20px;overflow:auto}
+.senderSheet:before{content:'';width:36px;height:4px;border-radius:10px;background:#d9d0cd;margin:0 auto 10px}
+.senderSheet>div{display:grid;grid-template-columns:1fr 2fr 1fr;text-align:center;align-items:center;font-size:17px;height:54px}
+#details .senderSheet>div button:last-child{color:#88495f;font-size:13px}
+#details .senderChoice{display:flex;align-items:center;gap:12px;min-height:60px}
+.senderChoice span:first-child{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;overflow:hidden;background:#e7eddf}
+.senderChoice img{width:100%;height:100%;object-fit:cover}
+.senderChoice i{margin-left:auto;margin-right:6px;width:20px;height:20px;border-radius:50%;border:2px solid #686563}
+.senderChoice[aria-pressed=true] i{background:#a75070;box-shadow:inset 0 0 0 3px white;border-color:#a75070}
+#details .senderSheet .saveSender{margin-top:auto;background:#f4bcd0;border-radius:16px;min-height:48px;color:#572b38}

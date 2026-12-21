@@ -132,7 +132,7 @@ function showGallery(initial){
  const pane=$('details'),oldTop=pane.scrollTop,session=cloud,serial=cloud.serial;
  if(!document.querySelector('main').classList.contains('details'))$('tools').click();
  const root=el('section',null,'sideMedia'),head=el('div',null,'sideMediaHead'),title=el('strong',cloud.locked?'Locked media, files and links':'Media, files and links');
- const back=btn('←',leave);back.setAttribute('aria-label','Back to profile');
+ const back=btn('‹',leave);back.setAttribute('aria-label','Back to profile');
  const gallery=previews(()=>cloud,openMedia);
  const live=()=>root.isConnected&&cloud===session&&session.serial===serial;
  function leave(){gallery.reset();gallery.clear();root.remove();pane.scrollTop=oldTop;sideMedia=null;$('mediaBtn').focus({preventScroll:true})}
@@ -141,26 +141,50 @@ function showGallery(initial){
 
  const list=el('div',null,'collection'),tabs=el('div',null,'filters'),info=el('small'),bar=el('div',null,'mediaBar');
  let kind=['image','video'].includes(initial)?initial:'visual';
- const sender=el('select');sender.setAttribute('aria-label','Shared by');
- for(const [label,value] of [['Shared by',''],['You',mine()],[$('contactName').textContent,cloud.peer]]){
-  const option=el('option',label);option.value=value;sender.append(option);
+ const paths={Media:'M4 3h16q2 0 2 2v14q0 2-2 2H4q-2 0-2-2V5q0-2 2-2zM3 18l6-6 5 5 4-5 4 5M7 7a2 2 0 1 0 .01 0',Files:'M4 1h10l6 6v16H4zM14 1v7h6M8 12h8M8 17h7',Links:'M10 14a5 5 0 0 1 0-7l4-4a5 5 0 0 1 7 7l-4 4a5 5 0 0 1-7 0ZM14 10a5 5 0 0 1 0 7l-4 4a5 5 0 0 1-7-7l4-4a5 5 0 0 1 7 0Z'};
+ function icon(name){
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),p=document.createElementNS(svg.namespaceURI,'path');
+  svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');p.setAttribute('d',paths[name]);svg.append(p);return svg;
  }
- sender.onchange=()=>select('Media');tabs.append(sender);
+ function card(section,label,detail,fn,preview){
+  const item=btn('',fn,'mediaRow'),thumb=el('span'),copy=el('span');
+  thumb.append(icon(section));if(preview)portrait(thumb,{avatar:preview});
+  copy.append(el('span',label),el('small',detail));item.append(thumb,copy);list.append(item);return item;
+ }
+ let selected=new Set();
+ const sender=btn('Shared by ▾',()=>{
+  const draft=new Set(selected),mask=el('div',null,'senderMask'),sheet=el('div',null,'senderSheet'),line=el('div'),people=[];
+  function dismiss(){mask.remove();sender.focus()}
+  function paint(){for(const [id,b] of people)b.setAttribute('aria-pressed',String(draft.has(id)))}
+  const cancel=btn('←',dismiss);cancel.setAttribute('aria-label','Cancel');
+  line.append(cancel,el('span','Shared by'),btn('Clear',()=>{draft.clear();paint()}));sheet.append(line);
+  session.profiles().forEach((profile,i)=>{
+   const id=i?session.peer:mine(),face=el('span'),b=btn('',()=>{if(draft.has(id))draft.delete(id);else draft.add(id);paint()},'senderChoice');
+   portrait(face,profile);b.append(face,el('span',profile.nickname||profile.displayName||(i?'Your partner':'You')),el('i'));people.push([id,b]);sheet.append(b);
+  });
+  sheet.append(btn('Save',()=>{selected=draft;dismiss();select('Media')},'saveSender'));paint();
+  mask.append(sheet);root.append(mask);mask.onclick=e=>{if(e.target===mask)dismiss()};cancel.focus();
+ });
+ tabs.append(sender);
  function select(section){
   tabs.hidden=section!=='Media';
-  for(const tab of tabs.children)tab.setAttribute('aria-pressed',String(tab.value===kind));
+  for(const tab of tabs.children)tab.setAttribute('aria-pressed',String(tab===sender?selected.size>0:tab.value===kind));
   for(const tab of bar.children)tab.setAttribute('aria-pressed',String(tab.value===section));
   sectionName=section;version=key();gallery.reset();list.replaceChildren();list.dataset.section=section;
   for(const m of [...rows].reverse()){
-   if(section==='Media'&&sender.value&&sender.value!==m.sender)continue;
+   if(section==='Media'&&selected.size&&!selected.has(m.sender))continue;
    if(section==='Links'){
     if(filePacket(m.text))continue;
     for(const url of unpack(m.text).text.match(/https?:\/\/[^\s<>"']+/gi)||[]){
-     const item=btn(url,()=>actions(m),'sideLink');list.append(item);
+     let u;try{u=new URL(url)}catch{continue}
+     if(!['https:','http:'].includes(u.protocol))continue;
+     const meta=m.linkPreview?.url===url?m.linkPreview:{};
+     card('Links',String(meta.title||m.linkTitle||url),u.hostname,()=>window.open(u.href,'_blank','noopener,noreferrer'),meta.thumbnail||m.linkThumbnail);
     }
    }else if(section==='Files'){
-    if(filePacket(m.text))list.append(btn('↓  '+describe(m),()=>actions(m),'sideFile'));
-    else if(pictures(m).some(p=>p.type==='voice'))list.append(btn(describe(m),()=>openMedia(m,0)));
+    const file=filePacket(m.text);
+    if(file)card('Files',file.name,(file.bytes/1024).toFixed(1)+' KB',()=>actions(m));
+    else if(pictures(m).some(p=>p.type==='voice'))card('Files',describe(m),'Voice message',()=>openMedia(m,0));
    }else if(pictures(m).some(p=>['image','video'].includes(p.type)&&(kind==='visual'||p.type===kind))){
     const group=gallery.tiles(m,kind);
     for(const tile of Array.from(group.children)){
@@ -170,29 +194,31 @@ function showGallery(initial){
    }
   }
   const total=list.childElementCount;
-  info.textContent=total?total+(total===1?' item':' items'):'No '+section.toLowerCase()+' here yet';
-  pane.scrollTop=0;if(!busy)requestAnimationFrame(older);
+  info.textContent=total+(total===1?' item':' items');
+  list.scrollTop=0;if(!busy)requestAnimationFrame(older);
  }
  for(const [label,value] of [['Photos','image'],['Videos','video']]){
   const tab=btn(label,()=>{kind=kind===value?'visual':value;select('Media')});tab.value=value;tabs.append(tab);
  }
  for(const name of ['Media','Files','Links']){
-  const tab=btn(name,()=>select(name));tab.value=name;bar.append(tab);
+  const tab=btn(name,()=>select(name));tab.prepend(icon(name));tab.value=name;bar.append(tab);
  }
- head.append(back,title);root.append(head,bar,tabs,info,list);pane.append(root);
+ head.append(back,title);root.append(head,tabs,info,list,bar);pane.append(root);
  function redraw(){
   if(!live())return;
-  const y=pane.scrollTop;select(sectionName);pane.scrollTop=y;
+  const y=list.scrollTop;select(sectionName);list.scrollTop=y;
  }
  async function older(){
-  if(!live()||busy||!more||!pane.clientHeight||pane.scrollHeight-pane.scrollTop-pane.clientHeight>120)return;
-  busy=true;
+  if(!live()||busy||!more||!list.clientHeight||list.scrollHeight-list.scrollTop-list.clientHeight>120)return;
+  busy=true;info.textContent=list.childElementCount+' items · loading older media…';
   try{more=await session.older()}finally{busy=false}
-  if(live()&&more&&pane.scrollHeight<=pane.clientHeight){const next=btn('Search earlier messages',()=>{next.remove();older()},'earlierMedia');list.append(next)}
+  if(!live())return;
+  const n=list.childElementCount;info.textContent=n+(n===1?' item':' items');
+  if(more&&list.scrollHeight<=list.clientHeight)requestAnimationFrame(older);
  }
  function onScroll(){older()}
- pane.addEventListener('scroll',onScroll,{passive:true});
- sideMedia={close(){pane.removeEventListener('scroll',onScroll);leave()},refresh(){if(!live())sideMedia.close();else if(key()!==version)redraw()}};
+ list.addEventListener('scroll',onScroll,{passive:true});
+ sideMedia={close(){list.removeEventListener('scroll',onScroll);leave()},refresh(){if(!live())sideMedia.close();else if(key()!==version)redraw()}};
  back.onclick=()=>sideMedia.close();
  back.focus({preventScroll:true});select('Media');
 }
@@ -1031,7 +1057,7 @@ $('menu').onclick=()=>{
 };
 $('video').onclick=guard(()=>cloud.start(true));
 $('video').oncontextmenu=e=>{e.preventDefault();if(cloud)panel('Call',btn('Voice call',()=>{close();return cloud.start(false)}),btn('Video call',()=>{close();return cloud.start(true)}))};
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=234',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=235',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
 const chat=document.querySelector('main');
 function route(hash){history.replaceState(null,'','#'+hash)}
 function showChat(){
