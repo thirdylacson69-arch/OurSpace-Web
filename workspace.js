@@ -88,6 +88,30 @@ export function workspace({$,portrait,pictures,describe,gallery,session,handlers
   albumRows=rows;
   album();requestAnimationFrame(jumpState);
  }
+ let visible=false,loading=false,generation=0;
+ const attempts=new Map();
+ async function fillAlbum(){
+  const source=session(),key=selected,epoch=generation;
+  if(!visible||loading||!source?.older||!albumRows.length)return;
+  loading=true;
+  try{
+   while(visible&&epoch===generation&&source===session()&&key===selected&&$('recents').childElementCount<9){
+    // Bound automatic history reads for sparse albums.
+    const count=attempts.get(key)||0;
+    if(count>=4)break;
+    attempts.set(key,count+1);
+    if(!await source.older())break;
+   }
+  }finally{
+   loading=false;
+   if(epoch!==generation||key!==selected)queueMicrotask(fillAlbum);
+  }
+ }
+ const observer=new IntersectionObserver(([entry])=>{
+  visible=entry.isIntersecting;
+  if(visible)fillAlbum();
+ });
+ observer.observe($('mediaLabel'));
  function album(){
   const rows=albumRows,recent=$('recents');recent.replaceChildren();
   for(let i=rows.length-1;i>=0&&recent.childElementCount<9;i--){
@@ -101,7 +125,8 @@ export function workspace({$,portrait,pictures,describe,gallery,session,handlers
    }
   }
   $('emptyAlbum').hidden=recent.childElementCount>0;
+  queueMicrotask(fillAlbum);
  }
  panels();
- return {profile,draw,collapse,reset(){albumRows=[];selected='visual';for(const [id,kind] of Object.entries(tabs))$(id).setAttribute('aria-pressed',String(kind===selected));adapt();$('find').value='';$('find').oninput();$('toolsbar').hidden=true}};
+ return {profile,draw,collapse,reset(){generation++;attempts.clear();albumRows=[];selected='visual';for(const [id,kind] of Object.entries(tabs))$(id).setAttribute('aria-pressed',String(kind===selected));adapt();$('find').value='';$('find').oninput();$('toolsbar').hidden=true}};
 }
