@@ -1091,3 +1091,28 @@ body:is(:has(#relock:not([hidden])),[data-mode=Dark] body,[data-mode=OLED] body)
 #call #minCall{top:auto;bottom:calc(116px + env(safe-area-inset-bottom));background:#26212cee}
 #call.parked{display:none!important}
 #returnCall[hidden],#minCall[hidden]{display:none!important}
+
+#sheet:has(.apkPrefs){margin:auto auto max(12px,env(safe-area-inset-bottom));width:min(500px,96%);max-width:none;max-height:92dvh;border-radius:23px;background:#f5f1ee;color:#463e41;color-scheme:light;padding:0;overflow:auto;scrollbar-width:none}
+#sheet:has(.apkPrefs)::backdrop{background:#0009}
+#sheet:has(.apkPrefs) header{background:inherit;border:none;align-items:flex-start;padding:14px 16px 0;min-height:66px;z-index:3}
+#sheet:has(.apkPrefs) #title{font:700 20px/1.35 Roboto,Arial,sans-serif}
+#sheet:has(.apkPrefs) #close{background:none;color:#83787c;font-size:21px;width:44px;height:44px;padding:0}
+#sheet:has(.apkPrefs) #body{display:block;padding:0 8% 0;background:none}
+.apkPrefs h3{font:700 11px/1.2 Roboto,Arial,sans-serif;color:#807779;margin:0;padding:15px 4px 8px}
+#body .apkPrefs .prefItem{display:flex;align-items:center;gap:12px;width:100%;padding:0;border:0;border-radius:0;background:none;color:inherit;text-align:left;position:relative;min-height:64px;font:500 14px/1.24 Roboto,Arial,sans-serif}
+#body .apkPrefs .prefItem:active{background:#80576310}
+.prefItem:before{content:"";position:absolute;inset:0 0 auto 36px;border-top:1px solid #e2dcd9}
+.prefItem i{width:23px;flex:none;display:grid;place-items:center;color:#875f6b}
+.prefItem svg{width:19px;height:19px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linejoin:round;stroke-linecap:round}
+.prefItem:is(.p1,.p3) i{color:#647662}
+.prefItem.p4 i{width:32px;height:32px;border-radius:9px;color:white;background:#1198ab}
+.prefItem small{font:400 11px/1.28 Roboto,Arial,sans-serif;opacity:.86}
+.prefEnd{margin-left:auto;font:20px Arial;color:#706869;padding-right:5px}
+.p2 .prefEnd{flex:none;width:31px;height:10px;border-radius:12px;background:#f7e9ec;position:relative;margin-right:10px}
+.p2 .prefEnd:after{content:"";position:absolute;left:0;top:-5px;width:20px;height:20px;border-radius:50%;background:#bda7af;box-shadow:0 1px 3px #0002;transition:transform .16s}
+.p2[aria-checked=true] .prefEnd{background:#c5d4c3}
+.p2[aria-checked=true] .prefEnd:after{transform:translateX(12px);background:#637c61}
+#webHeart{position:fixed;z-index:20;right:12px;top:18%;width:60px;height:60px;touch-action:none;cursor:grab;overflow:hidden;padding:0;background:#e4bac5;color:#613646;clip-path:path('M30 56 C-27 13 14 -12 30 11 C46 -12 87 13 30 56Z')}
+#webHeart img{width:100%;height:100%;object-fit:cover;pointer-events:none}
+.profileEditor select{padding:8px;background:white;color:#222;border:1px solid #ddd;border-radius:8px}
+.customActions:has(.modes){flex-wrap:wrap}.customActions .modes{flex:0 0 100%}.customActions .modes button{color:var(--ink);background:var(--soft)}.customActions .modes button.go{background:var(--accent);color:var(--on)}

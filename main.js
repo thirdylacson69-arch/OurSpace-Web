@@ -87,6 +87,7 @@ function updateActivity(){
 }
 
 function refreshProfile(){
+ updateHeart();
  const {wallpaper}=cloud?.appearance()||{};
  const image=wallpaper?.mode==='custom'?wallpaper.image:'';
  if(image!==wallKey){wallKey=image;portrait($('wall'),{cover:image},true)}
@@ -926,15 +927,60 @@ function customize(){
   if(!i&&$('wall').firstElementChild)choices.append(btn('Restore default wallpaper',()=>{photo='';paint(0)}));
  }
  ['Theme','Font','Bubbles'].forEach((label,i)=>tabs.append(btn(label,()=>paint(i))));
- footer.append(preview,apply);panel('Customise',tabs,choices,footer);paint(0);
+ const modes=el('div',null,'row modes');for(const t of ['Light','Dark','OLED'])modes.append(btn(t,()=>{theme(t);syncIcon();for(const child of modes.children)child.classList.toggle('go',child.textContent===t)},document.documentElement.dataset.mode===t?'go':''));
+ footer.append(preview,apply);panel('Customise',tabs,choices,footer);footer.prepend(modes);paint(0);
+}
+const heartKey=()=> 'ourspace-heart-'+cloud.uid;
+function updateHeart(){
+ let h=$('webHeart');
+ if(!cloud||cloud.locked||localStorage.getItem(heartKey())!=='1'){h?.remove();return}
+ if(!h){
+  h=btn('',()=>{$('regular').click();$('draft').focus()});h.id='webHeart';h.setAttribute('aria-label','Open chat');document.body.append(h);
+  let start,moved;
+  h.onpointerdown=e=>{const r=h.getBoundingClientRect();start=[e.clientX-r.left,e.clientY-r.top,e.clientX,e.clientY];moved=false;h.setPointerCapture(e.pointerId)};
+  h.onpointermove=e=>{if(!start||Math.hypot(e.clientX-start[2],e.clientY-start[3])<5)return;moved=true;h.style.left=Math.max(0,Math.min(innerWidth-60,e.clientX-start[0]))+'px';h.style.top=Math.max(0,Math.min(innerHeight-60,e.clientY-start[1]))+'px'};
+  h.onlostpointercapture=()=>start=null;
+  h.addEventListener('click',e=>{if(moved&&e.detail)e.stopImmediatePropagation()},true);
+ }
+ portrait(h,cloud.profiles()[1]||{});
+}
+const prefPaths=['M4 20l5-1L21 7l-4-4L5 15zM14 6l4 4','M4 3h16q2 0 2 2v14q0 2-2 2H4q-2 0-2-2V5q0-2 2-2zM3 18l6-6 5 5 4-5 4 5M7 7a2 2 0 1 0 .01 0','M12 22C7 17 2 13 2 8a5 5 0 0 1 10-1A5 5 0 0 1 22 8c0 5-5 9-10 14Z','M2 5h7l3 3h10v12H2zM2 10h20','M5 4h14v12H5zM2 20h20','M5 10h14v12H5zM8 10V7a4 4 0 0 1 8 0v3M12 15v3'];
+function preferences(){
+ const root=el('section',null,'apkPrefs');
+ const group=t=>root.append(el('h3',t));
+ function row(i,title,fn,sub){
+  const button=btn('',fn,'prefItem p'+i),label=el('span',title),icon=el('i');
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),path=document.createElementNS(svg.namespaceURI,'path');
+  svg.setAttribute('viewBox','0 0 24 24');path.setAttribute('d',prefPaths[i]);svg.append(path);icon.append(svg);
+  if(sub)label.append(el('small',sub));
+  button.append(icon,label,el('span',i===2?'':'›','prefEnd'));root.append(button);return button;
+ }
+ group('YOUR SPACE');
+ row(0,'Edit profile & mood',profiles);
+ row(1,'Chat background',customize);
+ const toggle=row(2,'Heart chat head',()=>{const on=toggle.getAttribute('aria-checked')!=='true';localStorage.setItem(heartKey(),on?'1':'0');toggle.setAttribute('aria-checked',String(on));updateHeart()},'Partner photo · Heart-shaped floating chat head');
+ toggle.setAttribute('role','switch');toggle.setAttribute('aria-checked',String(localStorage.getItem(heartKey())==='1'));
+ group('DATA');
+ row(3,'Storage & sync',async()=>{
+  const usage=el('p','Checking browser storage…');
+  panel('Storage & sync',usage,btn(cloud.locked?'Locked media & files':'Shared media & files',()=>showGallery()),btn('Back to Settings',preferences));
+  const stats=await navigator.storage?.estimate?.().catch(()=>null);
+  usage.textContent=stats?.usage!=null?(stats.usage/1048576).toFixed(1)+' MB used on this browser origin':'Browser storage estimate unavailable';
+ });
+ group('ACCOUNT');
+ const logout=async()=>{await cloud.logout();close();switchMode(null);await startLogin()};
+ row(4,'Devices',()=>panel('Devices',el('strong','This browser'),el('p',navigator.userAgentData?.platform||navigator.platform||'Web'),el('p','To review or unlink other devices, open Settings → Devices on your signed-in phone.'),btn('Log out of this browser',logout),btn('Back to Settings',preferences)),'Manage connected devices');
+ row(5,'Log out',logout);
+ panel('Settings',root);
 }
 $('menu').onclick=()=>{
+  if(cloud)return preferences();
   const modes=el('div',null,'row modes');for(const t of ['Light','Dark','OLED'])modes.append(btn(t,()=>{theme(t);$('menu').click()},document.documentElement.dataset.mode===t?'go':''));
   panel('Settings',el('strong','Appearance'),modes,cloud?btn('Edit profile',profiles):btn('Local files',album),...(cloud?[btn('Chat background',customize),btn(cloud.locked?'Locked media & files':'Shared media & files',showGallery),btn(cloud.locked?'Lock & exit':'Locked chat',()=>{close();$('lockchat').click()})]:[]),cloud?btn('Sign out',async()=>{await cloud.logout();close();switchMode(null);await startLogin()}):btn('Connect OurSpace',()=>{close();return startLogin()}),el('small',cloud?'Sign out before leaving a shared device. Online messages are separate from local messages.':'Local messages and attachments are visible to anyone using this browser profile.'));
 };
 $('video').onclick=guard(()=>cloud.start(true));
 $('video').oncontextmenu=e=>{e.preventDefault();if(cloud)panel('Call',btn('Voice call',()=>{close();return cloud.start(false)}),btn('Video call',()=>{close();return cloud.start(true)}))};
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=230',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=231',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
 const chat=document.querySelector('main');
 function route(hash){history.replaceState(null,'','#'+hash)}
 function showChat(){
@@ -1004,6 +1050,11 @@ function profiles(){
   for(const [title,node] of [['Name',full],['Nickname',name],['Bio',bio]]){
    const field=el('label',title);field.append(node);fields.append(field);
   }
+  const mood=el('select');mood.setAttribute('aria-label','Mood');
+  for(const emoji of ['',...new Set([Date.now()-Number(me.moodAt)<86400000?me.emoji:'','🥰','😆','😮','😢','😡','❤️','😊','😴','🥺'].filter(Boolean))]){const opt=el('option',emoji||'No mood');opt.value=emoji;mood.append(opt)}
+  mood.value=Date.now()-Number(me.moodAt)<86400000?me.emoji||'':'';
+  mood.onchange=()=>{changes.emoji=mood.value;changes.moodAt=mood.value?Date.now():0};
+  const moodLabel=el('label','Mood · 24 hours');moodLabel.append(mood);fields.append(moodLabel);
   const change=btn('Change profile photo',()=>pick('avatar'));
   const face=self.querySelector('.avatar');
   editor.append(face,change,fields,bar);
