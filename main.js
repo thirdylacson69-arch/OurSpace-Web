@@ -1,4 +1,4 @@
-import {showMoments} from './moments.js?v=225';
+import {showMoments,clearPhotoCache} from './moments.js?v=238';
 import {memories} from './memories.js?v=223';
 import {captures} from './capture.js?v=218';
 import {manilaDay,elapsed} from './clock.js?v=217';
@@ -786,7 +786,7 @@ $('spin').onclick=()=>{
 function switchMode(session){
   stopSelection();
  book.stop();capture.stop();
-  sideMedia?.close();gallery.clear();clearViewer();cloud=session;clearTimeout(clockTimer);layout.reset();$('relock').hidden=true;$('body').replaceChildren();refreshProfile();if(session)showChat();version++;rows=[];reset();$('draft').value=$('search').value='';syncComposer();onlyPins=false;
+  sideMedia?.close();gallery.clear();clearPhotoCache();clearViewer();cloud=session;clearTimeout(clockTimer);layout.reset();$('relock').hidden=true;$('body').replaceChildren();refreshProfile();if(session)showChat();version++;rows=[];reset();$('draft').value=$('search').value='';syncComposer();onlyPins=false;
   $('video').hidden=!cloud;$('more').hidden=false;$('lockchat').hidden=!cloud;
   $('status').textContent=cloud?'Your partner':'On this device';render(true);
 }
@@ -1159,7 +1159,7 @@ function resetChannel(){
  sideMedia?.close();
  stopSelection();
  book.stop();capture.stop();
- clearViewer();gallery.clear();rows=[];reset();clearTimeout(seenTimer);
+ clearViewer();clearPhotoCache();gallery.clear();rows=[];reset();clearTimeout(seenTimer);
  $('body').replaceChildren();$('quote').textContent=$('title').textContent='';
  $('draft').value=$('search').value='';syncComposer();onlyPins=false;
  

@@ -96,13 +96,44 @@ function gestures(stage,frame,media,move,back,toggle,signal){
   e.preventDefault();zoom=Math.max(1,Math.min(5,zoom*Math.exp(-e.deltaY*.002)));fit();
  });
 }
+// Keep original photos in memory only, scoped to one active chat.
+const photos=new Map();
+let owner,revision,bytes=0;
+export function clearPhotoCache(){
+ photos.clear();bytes=0;owner=revision=undefined;
+}
+function cachedPhoto(session,m,part,i,read){
+ if(session.locked||!m.id)return read();
+ if(owner!==session||revision!==session.serial){
+  clearPhotoCache();owner=session;revision=session.serial;
+ }
+ const key=JSON.stringify([m.id,i,part.mediaId,part.file?.fileId,m.timestamp]);
+ const hit=photos.get(key);
+ if(hit){photos.delete(key);photos.set(key,hit);return hit.job}
+ const entry={size:0};
+ entry.job=Promise.resolve().then(read).then(blob=>{
+  if(photos.get(key)!==entry)return blob;
+  entry.size=blob.size;bytes+=entry.size;
+  while(bytes>32*1024*1024||photos.size>24){
+   const first=photos.keys().next().value;
+   bytes-=photos.get(first).size;photos.delete(first);
+  }
+  return blob;
+ },error=>{if(photos.get(key)===entry)photos.delete(key);throw error});
+ photos.set(key,entry);
+ return entry.job;
+}
 export function showMoments({parts,index,grouped,m,session,valid,portrait,cameraIcon,reply,actions}){
  const dialog=node('dialog','momentsDialog'),top=node('div','momentsTop'),stage=node('div','momentsStage'),dock=node('div','momentsDock');
  const face=node('span','momentsFace'),byline=node('div','momentsByline'),own=session.uid===m.sender,profile=session.profiles()[own?0:1]||{};
  const more=node('div','momentsMenu'),edits=new Map();
  let generation=0,disposed=false,src='',media,blob,controller,overview=false,editing=false,exitEdit;
  const live=()=>!disposed&&valid()&&dialog.open;
- const fetchPart=(i,preview=false)=>!preview&&edits.has(i)?Promise.resolve(edits.get(i)):parts[i].file?session.download(m).then(r=>r.blob):session.asset(m,i,preview);
+ const fetchPart=(i,preview=false)=>{
+  if(!preview&&edits.has(i))return Promise.resolve(edits.get(i));
+  const part=parts[i],read=()=>part.file?session.download(m).then(r=>r.blob):session.asset(m,i,preview);
+  return !preview&&part.type==='image'?cachedPhoto(session,m,part,i,read):read();
+ };
  const fileName=(i,b)=>edits.has(i)?'OurSpace-edit-'+(i+1)+'.jpg':parts[i].file?.name||'OurSpace-'+m.id+'-'+(i+1)+'.'+(b.type.split('/')[1]?.replace(/[^a-z0-9]/gi,'')||(parts[i].type==='video'?'mp4':'jpg'));
  function reset(){
   generation++;controller?.abort();controller=new AbortController();
