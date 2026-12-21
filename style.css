@@ -86,3 +86,39 @@ footer{background:var(--paper)}
 #composer .go{background:#bd527d;color:white}
 #more,#stickers{background:var(--leaf)}
 @media(max-width:475px){#person{left:37%}main>header button{width:36px;min-height:36px}main>header{gap:4px;padding:6px}#composer button{width:38px;min-height:38px}}
+:root{--pink:#e96b96;--action:#88997a;--stroke:#f5d0df;--tray:#fbeaf1}
+[data-mode=Light]{--ink:#50313f;--surface:#fff7f9;--accent:#647a59;--petal:#f5c3d0;--leaf:#a5b48b;--bloom:#875a6d}
+[data-mode=Dark]{--pink:#ffa4be;--action:#627c60;--stroke:#476255;--tray:#20322e}
+[data-mode=OLED]{--pink:white;--action:#414141;--stroke:#383838;--tray:black}
+#signin{background:linear-gradient(135deg,#152c29,#294b42,#412e3e);padding:24px 18px}
+[data-mode=OLED] #signin{background:black}
+.entry{text-align:center;width:min(100%,420px);color:#ffeee1}
+.entry>b{font:bold 33px Georgia,serif}
+.entry>p{font-size:14px;color:#ebd3ca;margin:4px 0 16px}
+.photos{display:flex;justify-content:center;align-items:center;height:118px}
+.photos img{width:86px;height:96px;object-fit:contain;background:#fff6eb;border:5px solid #fff6eb;border-bottom-width:11px;transform:rotate(-9deg);border-radius:5px;box-shadow:0 3px #0b151544}
+.photos img+img{transform:rotate(7deg);width:110px;height:86px}
+#card{width:100%;color:var(--ink);border-radius:6px 32px 24px 24px;padding:20px 24px}
+#card #email{background:linear-gradient(#647a59,#50694b);color:white;width:100%;margin-top:14px;border-radius:17px;min-height:48px}
+#appearance{z-index:1}
+#sheet{border-radius:24px}
+#sheet input{border:1px solid var(--stroke);border-radius:16px;min-height:52px}
+[data-mode=Light] main{background:#ffdfe7}
+[data-mode=Light] #garden{opacity:.16}
+main>header{min-height:92px}
+main>header button:not(#avatar){color:var(--pink);background:transparent;box-shadow:none}
+#audio svg{width:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
+#avatar{width:54px;height:54px}
+#status{margin-top:4px;font-size:12px;line-height:18px;border:1px solid #fff8}
+#person{left:50%;max-width:32%}
+#tools{position:absolute;left:54px}
+.bubble:not(.art){border-radius:20px;font-size:16px}
+[data-mode=Light] .bubble:not(.mine,.art){color:#27351e}
+#composer #draft{width:0;min-width:0;background:transparent;border:none}
+#composer svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#composer button{display:grid;place-items:center;color:var(--pink);background:transparent}
+
+@media(max-width:360px){#tools{left:40px}main>header button{width:32px}}
+@media(max-height:760px){.photos{height:82px;scale:.72}#qrbox canvas{width:min(100%,194px)}}
+@media(max-width:560px){#sheet{width:100%;max-width:100%;margin:auto auto 0;border-radius:24px 24px 0 0;padding-bottom:env(safe-area-inset-bottom)}}
+

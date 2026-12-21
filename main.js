@@ -135,6 +135,18 @@ $('stickers').onclick=()=>{
   }
   panel('Stickers',grid);
 };
+function pick(camera){
+ const session=cloud,input=el('input');input.type='file';input.accept=camera?'image/*':'image/*,video/*';
+ if(camera)input.setAttribute('capture','environment');
+ input.onchange=guard(()=>{if(session===cloud&&!cloud?.locked&&input.files[0])return send(input.files[0].name,input.files[0])});
+ input.click();
+}
+$('gallery').onclick=()=>pick(false);
+$('camera').onclick=()=>pick(true);
+$('mic').onclick=guard(async()=>{
+ if(!window.MediaRecorder||!navigator.mediaDevices?.getUserMedia)throw Error('Microphone requires HTTPS and a supported browser.');
+ await record();
+});
 $('more').onclick=()=>{
   const input=el('input');input.type='file';input.onchange=guard(()=>{const f=input.files[0];if(f){close();return send(f.name,f)}});
   panel('Attachment',el('small',cloud?'Uploaded to your existing storage when selected.':'Stored in this browser only.'),input);
@@ -317,7 +329,7 @@ $('menu').onclick=()=>{
   panel('OurSpace',el('strong','Appearance'),modes,cloud?btn('Profiles',profiles):btn('Local files',album),...(cloud?[btn('Load older messages',()=>{close();cloud.older()}),btn('Partner location',locationPanel)]:[]),cloud?btn('Sign out',async()=>{await cloud.logout();close();switchMode(null);await startLogin()}):btn('Connect OurSpace',()=>{close();return startLogin()}),el('small',cloud?'Sign out before leaving a shared device. Online messages are separate from local messages.':'Local messages and attachments are visible to anyone using this browser profile.'));
 };
 for(const id of ['audio','video'])$(id).onclick=guard(()=>cloud.start(id==='video'));
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=210',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=211',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
 const chat=document.querySelector('main');
 function route(hash){history.replaceState(null,'','#'+hash)}
 function showChat(){
@@ -362,11 +374,12 @@ function album(){
   panel('Local files',el('small',entries.length+' attachments'),...entries.map(m=>btn(m.file.name,()=>actions(m))));
 }
 async function record(){
+  const session=cloud;
   const prompt=el('small','Waiting for microphone access…');
   panel('Voice message',prompt);
   const stream=await navigator.mediaDevices.getUserMedia({audio:true});
   const release=()=>stream.getTracks().forEach(t=>t.stop());
-  if(!prompt.isConnected||!$('sheet').open||cloud){release();return}
+  if(!prompt.isConnected||!$('sheet').open||cloud!==session||session?.locked){release();return}
   try{
     const recorder=new MediaRecorder(stream),parts=[];
     let keep=false;
@@ -375,13 +388,13 @@ async function record(){
     recorder.ondataavailable=e=>parts.push(e.data);
     recorder.onstop=guard(async()=>{
       clearTimeout(timer);release();
-      if(!keep||cloud||!parts.length)return;
+      if(!keep||cloud!==session||session?.locked||!parts.length)return;
       const type=recorder.mimeType,extension=type.includes('mp4')?'m4a':type.includes('ogg')?'ogg':'webm';
       await send('Voice message',new File(parts,'Voice.'+extension,{type}));
     });
     recorder.start();const timer=setTimeout(()=>{stop();close();notice('Recording discarded at 5 minutes.')},300000);
     prompt.textContent='Recording · close to discard · 5 min maximum';
-    $('body').append(btn('Stop and save here',()=>{keep=true;stop();close()},'go'));
+    $('body').append(btn(session?'Stop and send file':'Stop and save here',()=>{keep=true;stop();close()},'go'));
   }catch(error){release();throw error}
 }
 
