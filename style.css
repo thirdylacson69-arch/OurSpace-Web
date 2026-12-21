@@ -1134,3 +1134,25 @@ body:is(:has(#relock:not([hidden])),[data-mode=Dark] body,[data-mode=OLED] body)
 #sheet .moodPanel>div:first-child button{font:600 12px system-ui;padding:0 12px;height:34px;border-radius:18px}
 #sheet .moodPanel button[aria-pressed=true]{border-color:var(--accent);background:var(--wash)}
 #sheet .moodPanel button:active{transform:scale(.94)}
+
+#details:has(>.sideMedia)>:not(.sideMedia){display:none!important}
+#details:has(>.sideMedia){padding:0 15px var(--bottom);overflow-y:auto;overscroll-behavior:contain}
+#details .sideMedia{width:100%;flex:none;min-width:0;text-align:left;color:var(--text);padding-bottom:20px}
+.sideMediaHead{display:flex;align-items:center;gap:10px;min-height:62px}
+.sideMediaHead strong{font-size:17px;line-height:1.25}
+#details .sideMedia button{min-width:0;margin:0;background:transparent;color:inherit;box-shadow:none;border:0}
+#details .sideMediaHead button{font:22px/1 system-ui;padding:8px;width:40px;border-radius:50%}
+#details .sideMedia .mediaBar{position:sticky;top:0;z-index:2;background:var(--panel);display:flex;gap:0;padding:4px;border-radius:16px;background:var(--chip)}
+#details .sideMedia .mediaBar button{flex:1;padding:10px 3px;border-radius:13px;font-size:14px}
+#details .sideMedia .mediaBar button[aria-pressed=true]{background:var(--active);font-weight:700}
+#details .sideMedia .filters{display:flex;gap:6px;padding:13px 0 0;flex-wrap:wrap}
+#details .sideMedia .filters[hidden]{display:none}
+#details .sideMedia .filters :is(select,button){background:var(--chip);color:inherit;border:0;border-radius:12px;min-width:0;padding:9px 8px;font:500 12px system-ui}
+#details .sideMedia .filters select{flex:1;max-width:100%}
+#details .sideMedia .filters button[aria-pressed=true]{background:var(--brand);color:var(--panel)}
+.sideMedia small{padding:12px 2px;font-size:12px;color:var(--muted)}
+#details .sideMedia .collection{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;align-content:start;overflow:visible;max-height:none;padding:0}
+#details .sideMedia .collection button.mediaTile,#details .sideMedia .mediaTile .tile{display:grid;place-items:center;position:relative;width:100%;height:auto;min-height:0;aspect-ratio:1;padding:0;overflow:hidden;border-radius:11px;background:var(--chip);font-size:11px}
+.sideMedia .tile img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#details .sideMedia .collection button:not(.mediaTile){grid-column:1/-1;text-align:left;overflow-wrap:anywhere;padding:14px 12px;background:var(--chip);border-radius:14px;font:500 14px/1.4 system-ui;white-space:normal}
+#details .sideMedia button:hover{filter:brightness(.93)}
