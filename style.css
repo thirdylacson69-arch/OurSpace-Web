@@ -395,15 +395,15 @@ main.details #tools{display:none}
 #composer #camera,#composer #gallery,#composer #stickers{color:#e96b96}
 #composer #camera{display:grid}
 #recordBar,#recordBar>div{display:flex;align-items:center}
-#recordBar{background:#f9eef3;padding:5px 2px;border-radius:22px;color:#593044}
-#recordBar>div{background:#ffbfd8;border-radius:24px;height:48px;flex:1;min-width:0;padding-right:12px}
-#recordBar button{width:48px;height:48px;display:grid;place-items:center;flex:none}
-#recordBar svg{width:25px;height:25px}
+#recordBar{height:var(--bar-height);background:#f9eef3;padding:0 2px;border-radius:22px;color:#593044}
+#recordBar>div{background:#ffbfd8;border-radius:24px;height:100%;flex:1;min-width:0;padding-right:12px}
+#recordBar button{width:var(--bar-height);height:100%;min-height:0;padding:0;display:grid;place-items:center;flex:none}
+#recordBar svg{width:55%;height:55%}
 #pauseVoice svg{stroke-width:4}
 #pauseVoice.paused svg{display:none}
 #pauseVoice.paused::after{content:'▶';font-size:18px}
-#levels{min-width:0;flex:1;height:30px}
-#elapsed{font-variant-numeric:tabular-nums;padding-left:8px}
+#levels{min-width:0;flex:1;height:60%}
+#elapsed{font-size:13px;font-variant-numeric:tabular-nums;padding-left:8px}
 [data-mode=Dark] #recordBar,[data-mode=OLED] #recordBar{background:#28212c;color:#ffb6d3}
 #recordBar>div{color:#593044}
 .cameraView,.selection video,.selection img{width:100%;max-height:50dvh;object-fit:contain;background:#111}
@@ -549,10 +549,13 @@ main{padding:var(--top) env(safe-area-inset-right,0px) 0 env(safe-area-inset-lef
 #feed .bubble .stamp{color:inherit}
 #feed .bubble .react{right:0;left:auto}
 
-/* composerPx(reference) = reference * width / 1536 */
+/* Both composer modes share the same single-line height. */
 .thread{container-type:inline-size}
-.thread footer{--u:calc(min(100vw,480px) / 1536);padding:calc(30 * var(--u)) calc(27 * var(--u)) calc(30 * var(--u) + var(--bottom)) calc(20 * var(--u));border:0}
-@supports(width:1cqw){.thread footer{--u:calc(min(100cqw,480px) / 1536)}}
+.thread footer{--u:calc(min(100vw,420px) / 1536);
+ --bar-height:clamp(34px,calc(147 * var(--u)),40px);
+ --bar-pad:calc(24 * var(--u));
+ padding:var(--bar-pad) calc(27 * var(--u)) calc(var(--bar-pad) + var(--bottom)) calc(20 * var(--u));border:0}
+@supports(width:1cqw){.thread footer{--u:calc(min(100cqw,420px) / 1536)}}
 [data-mode=Light] .thread footer{background:#fbeaf1}
 #composer{gap:0}
 #composer :is(#camera,#gallery,#more,#mic,#send,#stickers){margin:0;padding:0;box-shadow:none;border-radius:24px;background:none;transform:none;min-height:0;width:calc(100 * var(--u));height:calc(100 * var(--u))}
@@ -568,8 +571,8 @@ main{padding:var(--top) env(safe-area-inset-right,0px) 0 env(safe-area-inset-lef
 #composer #mic svg{width:65.66%;height:65.66%}
 #composer #send svg{width:60.6%;height:60.6%}
 #composer .field{border-radius:calc(73 * var(--u));padding-right:calc(20 * var(--u))}
-[data-mode=Light] #composer .field{background:#fff7f9;border:calc(2 * var(--u)) solid #f5d0df}
-#composer #draft{font:400 calc(52 * var(--u))/1.24 monospace;min-height:calc(144 * var(--u));max-height:calc(282 * var(--u));padding:calc(12 * var(--u)) 0 calc(12 * var(--u)) calc(44 * var(--u));resize:none;field-sizing:fixed;align-content:center;overflow-y:auto}
+[data-mode=Light] #composer .field{background:#fff7f9;border:1px solid #f5d0df}
+#composer #draft{font:400 max(12px,calc(52 * var(--u)))/1.24 monospace;min-height:calc(var(--bar-height) - 2px);max-height:calc(2 * var(--bar-height));padding:calc(12 * var(--u)) 0 calc(12 * var(--u)) calc(44 * var(--u));resize:none;field-sizing:fixed;align-content:center;overflow-y:auto}
 [data-mode=Light] #draft{color:#50313f}
 [data-mode=Light] #draft::placeholder{color:#858d76;opacity:1}
 #composer:not(.writing) #send,#composer.writing #mic{display:none}
