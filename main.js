@@ -1,9 +1,10 @@
-import {pictures,portrait,previews} from './photos.js?v=214';
+import {workspace} from './workspace.js?v=216';
+import {pictures,portrait,previews} from './photos.js?v=216';
 import {access} from './local.js?v=210';
 import {challenge,request,waitForApproval,storedSession} from './integration/opaque-client.mjs?v=214';
 import {database} from './integration/opaque-database.mjs?v=214';
 import {qrCanvas} from './integration/qr-render.mjs?v=210';
-import {linked} from './online.js?v=215';
+import {linked} from './online.js?v=216';
 import {filePacket} from './media.js?v=214';
 const $=id=>document.getElementById(id);
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
@@ -33,6 +34,11 @@ function describe(m){
   return t.split('\nWheel options: ')[0]||m.type||'Attachment';
 }
 const gallery=previews(()=>cloud,openMedia);
+const layout=workspace({$,portrait,pictures,describe,gallery,session:()=>cloud,handlers:{
+ regular(){if(cloud?.locked)exitPrivate();else{$('search').value='';onlyPins=false;render(true)}},
+ account:profiles,contact:profiles,custom:customize,mediaBtn:showGallery,locate:locationPanel,
+ historyBtn(){cloud?.older()}
+}});
 let viewerURL='',viewSequence=0;
 function clearViewer(){
  viewSequence++;
@@ -55,6 +61,8 @@ function updateActivity(){
  const {active,label}=activity(cloud?.appearance().presence);
  $('avatar').classList.toggle('online',active);
  $('avatar').title=cloud?label:'Profiles';
+ $('listFace').classList.toggle('online',active);
+ $('presence').textContent=$('lastActive').textContent=cloud?label:'';
  if(cloud)activityTimer=setTimeout(updateActivity,15000);
 }
 
@@ -65,7 +73,7 @@ function refreshProfile(){
  updateActivity();
 
  const peer=cloud?.profiles()[1]||{};
- portrait($('avatar'),peer);
+ portrait($('avatar'),peer);layout.profile(cloud?.profiles()[0]||{},peer);
  $('status').textContent=cloud?peer.nickname||'Your partner':'On this device';
 }
 function profileCard(p){
@@ -159,13 +167,15 @@ function render(bottom=false){
   const feed=$('feed'),atEnd=feed.scrollHeight-feed.clientHeight-feed.scrollTop<50,top=feed.scrollTop;
   urls.forEach(u=>URL.revokeObjectURL(u));urls=[];
   const list=document.createDocumentFragment(),q=$('search').value.toLowerCase();
-  let lastDay;
+  let lastDay,previous;
   for(const m of rows){
     if(onlyPins&&!m.pin||!describe(m).toLowerCase().includes(q))continue;
     const b=btn('',()=>actions(m),'bubble'+(m.sender===mine()?' mine':''));
     const date=new Date(m.timestamp),day=date.toDateString();
     if(m.timestamp&&day!==lastDay){lastDay=day;list.append(el('div',day===new Date().toDateString()?'Today':date.toLocaleDateString([],{month:'short',day:'numeric',year:'numeric'}),'day'))}
     if(!m.type&&[11,12,13].includes(+m.bubbleStyle))b.dataset.skin=m.bubbleStyle;
+    if(previous&&previous.sender===m.sender&&m.timestamp-previous.timestamp<120000&&!unpack(m.text).quoted)b.classList.add('continued');
+    previous=m;
     let start;
     b.ontouchstart=e=>{start=e.touches.length===1?e.touches[0]:null};
     b.ontouchend=e=>{const end=e.changedTouches[0];if(start&&end.clientX-start.clientX>65&&Math.abs(end.clientY-start.clientY)<28&&!m.text.startsWith('☎')){e.preventDefault();compose(m,false)}};
@@ -188,7 +198,7 @@ function render(bottom=false){
     if(cloud&&text.startsWith('☎ OurSpace call'))b.append(el('strong','↗ Call back','callback'));
     if(cloud&&m.sender===cloud.peer&&!m.seen)b.dataset.unseen=m.id;
     const receipt=cloud&&m.sender===mine()?(m.seen?' · Seen':m.delivered?' · Delivered':' · Sent'):'';
-    if(m.timestamp)b.append(el('small',(m.edited?'Edited · ':'')+new Date(m.timestamp).toLocaleString([],{hour:'2-digit',minute:'2-digit'})+receipt));
+    if(m.timestamp){b.title=new Date(m.timestamp).toLocaleString();b.append(el('small',(m.edited?'Edited · ':'')+new Date(m.timestamp).toLocaleString([],{hour:'2-digit',minute:'2-digit'})+receipt,'stamp'))}
     const reacts=Object.values(m.reactions||{}).filter(x=>typeof x==='string').slice(0,2).join('');
     if(reacts)b.append(el('span',reacts,'react'));
     list.append(b);
@@ -199,7 +209,7 @@ function render(bottom=false){
     if(!cloud&&!q&&!onlyPins)box.append(btn('Connect OurSpace',startLogin,'go'));
     list.append(box);
   }
-  feed.replaceChildren(list);feed.scrollTop=bottom||atEnd?feed.scrollHeight:top;markVisible();
+  feed.replaceChildren(list);layout.draw(rows,onlyPins);feed.scrollTop=bottom||atEnd?feed.scrollHeight:top;markVisible();
 }
 async function local(bottom=false){
   const v=++version,data=await access('getAll');
@@ -219,7 +229,7 @@ async function send(text,file,files,caption){
    if(session!==cloud||serial!==session.serial)return;
   }
   else {msg.id=crypto.randomUUID();await save(msg)}
-  reset();$('search').value='';onlyPins=false; $('pins').textContent='Pins';render(true);
+  reset();$('search').value='';onlyPins=false; render(true);
 }
 function reset(){reply=editing=null;$('quote').hidden=true;notice('')}
 function compose(m,edit){
@@ -274,7 +284,7 @@ $('composer').onsubmit=guard(async e=>{
 });
 $('draft').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();$('composer').requestSubmit()}};
 $('search').oninput=()=>render();
-$('pins').onclick=()=>{onlyPins=!onlyPins;$('pins').textContent=onlyPins?'All':'Pins';render()};
+$('pins').onclick=()=>{onlyPins=!onlyPins;render()};
 $('stickers').onclick=()=>{
   const grid=el('div',null,'grid');
   for(let i=0;i<142;i++){
@@ -325,8 +335,8 @@ $('spin').onclick=()=>{
   }),result,share);
 };
 function switchMode(session){
-  gallery.clear();clearViewer();cloud=session;$('relock').hidden=true;$('body').replaceChildren();refreshProfile();if(session)showChat();version++;rows=[];reset();$('draft').value=$('search').value='';onlyPins=false;$('pins').textContent='Pins';
-  $('audio').hidden=$('video').hidden=!cloud;$('more').hidden=false;$('lockchat').hidden=!cloud;$('lockchat').textContent='Locked chat';
+  gallery.clear();clearViewer();cloud=session;layout.reset();$('relock').hidden=true;$('body').replaceChildren();refreshProfile();if(session)showChat();version++;rows=[];reset();$('draft').value=$('search').value='';onlyPins=false;
+  $('audio').hidden=$('video').hidden=!cloud;$('more').hidden=false;$('lockchat').hidden=!cloud;
   $('status').textContent=cloud?'Your partner':'On this device';render(true);
 }
 const endpoint='https://ourspace-vm.thirdylacson69.workers.dev';
@@ -465,12 +475,12 @@ $('menu').onclick=()=>{
   panel('OurSpace',el('strong','Appearance'),modes,cloud?btn('Profiles',profiles):btn('Local files',album),...(cloud?[btn('Chat appearance',customize),btn(cloud.locked?'Locked media & files':'Shared media & files',showGallery),btn(cloud.locked?'Lock & exit':'Locked chat',()=>{close();$('lockchat').click()})]:[]),...(cloud?[btn('Load older messages',()=>{close();cloud.older()}),btn('Partner location',locationPanel)]:[]),cloud?btn('Sign out',async()=>{await cloud.logout();close();switchMode(null);await startLogin()}):btn('Connect OurSpace',()=>{close();return startLogin()}),el('small',cloud?'Sign out before leaving a shared device. Online messages are separate from local messages.':'Local messages and attachments are visible to anyone using this browser profile.'));
 };
 for(const id of ['audio','video'])$(id).onclick=guard(()=>cloud.start(id==='video'));
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=215',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=216',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
 const chat=document.querySelector('main');
 function route(hash){history.replaceState(null,'','#'+hash)}
 function showChat(){
  cancelQR();$('qrbox').replaceChildren();$('signin').hidden=true;chat.hidden=false;route('chat');
- $('toolsbar').hidden=true;$('tools').setAttribute('aria-expanded','false');counter()
+ layout.reset();counter()
 }
 async function startLogin(){
  syncIcon();chat.hidden=true;$('signin').hidden=false;route('login');$('loginError').textContent='';
@@ -481,7 +491,7 @@ $('email').onclick=()=>{cancelQR();$('qrbox').replaceChildren();emailLogin()};
 
 $('appearance').onclick=()=>{theme(document.documentElement.dataset.mode==='Light'?'Dark':'Light');syncIcon()};
 function syncIcon(){$('appearance').textContent=document.documentElement.dataset.mode==='Light'?'☾':'☀'}
-$('tools').onclick=()=>{$('toolsbar').hidden=!$('toolsbar').hidden;$('tools').setAttribute('aria-expanded',String(!$('toolsbar').hidden))};
+
 $('avatar').onclick=()=>cloud?profiles():$('menu').click();
 function dateKey(){return 'ourspace-date-'+mine()}
 function today(){const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10)}
@@ -548,9 +558,9 @@ async function record(){
 function resetChannel(){
  clearViewer();gallery.clear();rows=[];reset();clearTimeout(seenTimer);
  $('body').replaceChildren();$('quote').textContent=$('title').textContent='';
- $('draft').value=$('search').value='';onlyPins=false;$('pins').textContent='Pins';
- $('lockchat').textContent=cloud?.locked?'Lock & exit':'Locked chat';
- $('relock').hidden=!cloud?.locked;$('toolsbar').hidden=true;$('tools').setAttribute('aria-expanded','false');
+ $('draft').value=$('search').value='';onlyPins=false;
+ 
+ $('relock').hidden=!cloud?.locked;layout.reset();
  render(true);refreshProfile();
 }
 function exitPrivate(){

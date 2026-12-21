@@ -44,7 +44,10 @@ export function previews(getSession,open){
     let item=cache.get(key);
     if(!item){
      item={};cache.set(key,item);
-     item.job=(part.file?session.download(message).then(r=>r.blob):session.asset(message,index,true))
+     item.job=(part.file?session.download(message).then(r=>r.blob):session.asset(message,index,true).catch(err=>{
+       if(part.type!=='image'||start!==epoch||session!==getSession()||session.locked)throw err;
+       return session.asset(message,index,false);
+      }))
       .then(blob=>{
        if(start!==epoch||session!==getSession())throw Error();
        item.src=URL.createObjectURL(blob);
@@ -57,9 +60,9 @@ export function previews(getSession,open){
     const src=await item.job;
     if(start!==epoch||!thumb.isConnected)continue;
     const img=new Image();img.alt=part.type==='video'?'Video':'Photo';
-    img.onerror=()=>thumb.textContent='Tap to open';
+    img.onerror=()=>{thumb.classList.add('unavailable');thumb.textContent='Open original'};
     img.src=src;thumb.replaceChildren(img);
-   }catch{if(start===epoch){cache.delete(key);thumb.textContent='Tap to retry'}}
+   }catch{if(start===epoch){cache.delete(key);thumb.classList.add('unavailable');thumb.textContent=part.type==='video'?'Open video':'Open photo'}}
    finally{running--}
   }
  }
@@ -72,7 +75,7 @@ export function previews(getSession,open){
  function tiles(message,filter){
   const box=document.createElement('div');box.className='tiles';
   pictures(message).forEach((part,index)=>{
-   if(filter&&part.type!==filter)return;
+   if(filter==='visual'?part.type==='voice':filter&&part.type!==filter)return;
    const tile=document.createElement('span');tile.className='tile '+part.type;
    tile.mediaData={message,index,part};
    tile.onclick=e=>{e.stopPropagation();open(message,index)};
