@@ -296,17 +296,25 @@ $('deleteSelected').onclick=async()=>{
  if(!job||job.busy||!job.ids.size)return;
  job.busy=true;updateSelection();
  const valid=()=>selection===job&&cloud===job.session&&cloud.serial===job.serial;
- try{
-  for(const id of [...job.ids]){
+ const selected=[...job.ids].map(id=>({id,message:rows.find(r=>String(r.id)===id&&r.sender===mine())}));
+ let deleted=0,reason='';
+ for(const {id,message} of selected){
+  if(!valid())return;
+  if(!message){job.ids.delete(id);reason='Some messages are no longer available.';continue;}
+  try{
+   await job.session.remove(message);
    if(!valid())return;
-   const m=rows.find(r=>String(r.id)===id&&r.sender===mine());
-   if(m)await job.session.remove(m);
-   job.ids.delete(id);
+   job.ids.delete(id);deleted++;updateSelection();
+  }catch(e){
+   if(!valid())return;
+   reason=e?.message||'Deletion unavailable. Try again.';
+   if(/\((429|502|503|504)\)/.test(reason))break;
   }
-  if(valid()){stopSelection();render()}
- }catch(e){
-  if(valid()){stopSelection();render();notice('Could not delete all selected messages.')}
  }
+ if(!valid())return;
+ job.busy=false;
+ if(job.ids.size){render();notice((deleted?deleted+' deleted. ':'')+job.ids.size+' remaining. '+(reason||'Try again.'));}
+ else{stopSelection();render();if(reason)notice((deleted?deleted+' deleted. ':'')+reason);}
 };
 function callInfo(text){
  const match=/^☎ OurSpace call · (Video call|Voice call)\n([^\n]+)\n([\s\S]+)$/.exec(text);
@@ -924,7 +932,7 @@ $('menu').onclick=()=>{
 };
 $('video').onclick=guard(()=>cloud.start(true));
 $('video').oncontextmenu=e=>{e.preventDefault();if(cloud)panel('Call',btn('Voice call',()=>{close();return cloud.start(false)}),btn('Video call',()=>{close();return cloud.start(true)}))};
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=226',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=227',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
 const chat=document.querySelector('main');
 function route(hash){history.replaceState(null,'','#'+hash)}
 function showChat(){
