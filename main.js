@@ -1,3 +1,4 @@
+import {memories} from './memories.js?v=219';
 import {captures} from './capture.js?v=218';
 import {manilaDay,elapsed} from './clock.js?v=217';
 import {workspace} from './workspace.js?v=218';
@@ -6,7 +7,7 @@ import {access} from './local.js?v=210';
 import {challenge,request,waitForApproval,storedSession} from './integration/opaque-client.mjs?v=217';
 import {database} from './integration/opaque-database.mjs?v=214';
 import {qrCanvas} from './integration/qr-render.mjs?v=210';
-import {linked} from './online.js?v=218';
+import {linked} from './online.js?v=219';
 import {filePacket} from './media.js?v=214';
 const $=id=>document.getElementById(id);
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
@@ -62,7 +63,7 @@ function updateActivity(){
  clearTimeout(activityTimer);
  const {active,label}=activity(cloud?.appearance().presence);
  $('avatar').classList.toggle('online',active);
- $('avatar').title=cloud?label:'Profiles';
+ $('avatar').title='Play or pause Tibok · Earl Agustin';
  $('listFace').classList.toggle('online',active);
  $('presence').hidden=true;$('presence').textContent=$('lastActive').textContent=cloud?label:'';
  if(cloud)activityTimer=setTimeout(updateActivity,15000);
@@ -288,14 +289,8 @@ $('composer').onsubmit=guard(async e=>{
 $('draft').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();$('composer').requestSubmit()}};
 $('search').oninput=()=>render();
 $('pins').onclick=()=>{onlyPins=!onlyPins;render()};
-$('stickers').onclick=()=>{
-  const grid=el('div',null,'grid');
-  for(let i=0;i<142;i++){
-    const n=String(i).padStart(2,'0'),img=el('img');img.loading='lazy';img.src='art/'+n+'.webp';img.alt='Sticker '+n;
-    const b=btn('',()=>{close();return send('[[ourspace_sticker:v1:'+n+']]')});b.append(img);grid.append(b);
-  }
-  panel('Stickers',grid);
-};
+const book=memories({$,el,btn,panel,close,send,notice,current:()=>cloud,dates:anniversary});
+$('stickers').onclick=guard(book.stickers);
 const capture=captures({$,el,btn,panel,notice,send,pick,current:()=>cloud,review:files=>review(files,false)});
 function review(files,any){
  const session=cloud,serial=session?.serial,caption=el('input'),list=el('div',null,'selection');
@@ -326,8 +321,8 @@ function pick(camera,any=false){
  input.click();
 }
 $('gallery').onclick=()=>pick(false);
-$('camera').onclick=guard(capture.camera);
-$('mic').onclick=guard(capture.voice);
+$('camera').onclick=guard(()=>{book.pause();return capture.camera()});
+$('mic').onclick=guard(()=>{book.pause();return capture.voice()});
 $('more').onclick=()=>{
  const session=cloud,serial=session?.serial,search=el('input'),list=el('div',null,'fileChoices'),folder=el('input');
  folder.type='file';folder.webkitdirectory=true;search.type='search';search.placeholder='Search files…';search.hidden=true;
@@ -340,7 +335,7 @@ $('more').onclick=()=>{
   for(const file of matches.slice(0,100))list.append(btn(file.webkitRelativePath,()=>{if(valid())review([file],true)}));
  };
  folder.onchange=()=>{if(!valid())return;files=Array.from(folder.files);search.hidden=false;search.oninput()};
- panel('Send a file',el('small','Up to 100 MB per file'),btn('Choose a file',()=>pick(false,true),'go'),
+ panel('Send a file',el('small','Up to 100 MB per file','fileIntro'),btn('Choose a file',()=>pick(false,true),'go'),
  ...(!session?.locked&&'webkitdirectory' in folder?[btn('Browse a folder',()=>folder.click())]:[]),
  ...(session&&!session.locked?[btn('Share Location',locationPanel)]:[]),search,list);
 };
@@ -356,7 +351,7 @@ $('spin').onclick=()=>{
   }),result,share);
 };
 function switchMode(session){
- capture.stop();
+ book.stop();capture.stop();
   gallery.clear();clearViewer();cloud=session;clearTimeout(clockTimer);layout.reset();$('relock').hidden=true;$('body').replaceChildren();refreshProfile();if(session)showChat();version++;rows=[];reset();$('draft').value=$('search').value='';onlyPins=false;
   $('audio').hidden=$('video').hidden=!cloud;$('more').hidden=false;$('lockchat').hidden=!cloud;
   $('status').textContent=cloud?'Your partner':'On this device';render(true);
@@ -514,7 +509,7 @@ $('email').onclick=()=>{cancelQR();$('qrbox').replaceChildren();emailLogin()};
 $('appearance').onclick=()=>{theme(document.documentElement.dataset.mode==='Light'?'Dark':'Light');syncIcon()};
 function syncIcon(){$('appearance').textContent=document.documentElement.dataset.mode==='Light'?'☾':'☀'}
 
-$('avatar').onclick=()=>cloud?profiles():$('menu').click();
+$('avatar').onclick=book.music;
 function dateKey(){return 'ourspace-date-'+mine()}
 let clockTimer;
 function counter(){
@@ -527,7 +522,9 @@ function counter(){
  $('since').textContent=value?.since||'Choose date';
  clockTimer=setTimeout(counter,30000);
 }
-$('together').onclick=()=>{
+$('together').onclick=guard(book.story);
+function anniversary(){
+ book.pause();
  const date=el('input');date.type='date';date.max=manilaDay();date.value=localStorage.getItem(dateKey())||cloud.anniversary||'';
  panel('Days together',el('small','Use the app anniversary or choose a date for this browser.'),date,btn('Save',()=>{
   if(!date.reportValidity()||!date.value)return;
@@ -561,7 +558,7 @@ function album(){
   panel('Local files',el('small',entries.length+' attachments'),...entries.map(m=>btn(m.file.name,()=>actions(m))));
 }
 function resetChannel(){
- capture.stop();
+ book.stop();capture.stop();
  clearViewer();gallery.clear();rows=[];reset();clearTimeout(seenTimer);
  $('body').replaceChildren();$('quote').textContent=$('title').textContent='';
  $('draft').value=$('search').value='';onlyPins=false;

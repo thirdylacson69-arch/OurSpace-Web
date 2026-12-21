@@ -86,6 +86,19 @@ function build({D,ref,auth,uid,peer,notice,done,db}){
    D.set(ref((locked?'lockedTyping/':'typing/')+uid),active?{active:true,updatedAt:stamp()}:null).catch(()=>{typingUntil=0});
   },
   get locked(){return locked},
+  async storyCatalog(){
+   const profile=[uid,peer].sort().join('/');
+   const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('OurSpace/story/v1/'+profile));
+   const hex=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
+   const id=[hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20,32)].join('-');
+   return JSON.parse(await (await this.memory(id+'.bin',2048)).text());
+  },
+  memory(id,bytes){
+   if(!/^[a-f0-9-]{36}\.bin$/.test(id)||bytes<1||bytes>600000)throw Error('Invalid story file');
+   const owner=[uid,peer].sort().at(-1);
+   if(!owner)throw Error('Story unavailable');
+   return downloadFile(request,{ourspace_file_v:1,fileId:'ourspace_files/'+owner+'/'+id,name:'memory.bin',bytes});
+  },
   pinExists:vault.info,
   async unlock(pin,confirm){const start=serial;await vault.open(pin,confirm);if(start!==serial){vault.close();throw Error("Session changed.")}locked=true;scope='lockedMessages';limit=150;channels()},
   lock(){vault.close();locked=false;scope='messages';limit=150;channels()},

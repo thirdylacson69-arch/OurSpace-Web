@@ -435,3 +435,48 @@ main.details #tools{display:none}
 .tile.voice span:first-child{display:grid;place-items:center;border-radius:50%;width:32px;height:32px;background:#ffbfd8;color:#593044;flex:none}
 .tile.voice progress{flex:1;min-width:0;height:7px;accent-color:#aa4774}
 .tile.voice span:last-child{font-size:12px;font-variant-numeric:tabular-nums}
+#composer #more,#composer #camera{transition:transform .18s,box-shadow .18s}
+#composer #more{background:linear-gradient(145deg,#a6b99a,#698563);box-shadow:inset 0 1px 1px #fff7,0 3px 9px #506c4838;border-radius:10px}
+#composer #more svg{stroke-width:2.8}
+#composer #camera{background:#ef79a21c;border-radius:12px;width:34px;height:34px;min-height:34px}
+#composer #camera svg{width:23px;stroke-width:1.9;stroke-linejoin:round}
+#composer :is(#more,#camera):hover{transform:translateY(-2px)}
+#composer :is(#more,#camera):active{transform:scale(.91)}
+#sheet:has(.cameraView){background:#151618;color:#fff;width:min(520px,100%);border:1px solid #ffffff20}
+body:has(main:not([hidden])) #sheet:has(.cameraView) header{background:#151618;color:#fff}
+#sheet .cameraView{border-radius:19px;background:black;min-height:150px}
+#sheet .cameraView~small{color:#e6dddd;text-align:center}
+#sheet .lens{align-items:center;gap:12px}
+#sheet .lens button:nth-child(2){background:white;color:#251e24;border-radius:30px;outline:2px solid white;outline-offset:3px}
+#sheet .lens button:nth-child(3){color:#ff94a9;background:#492734}
+#sheet .fileIntro{padding:16px;border-radius:16px;background:linear-gradient(115deg,var(--soft),var(--wash));color:var(--ink)}
+#sheet .fileIntro~button:before{content:'↗';margin-right:14px;font-size:18px}
+#sheet .packRow{display:flex;gap:3px;padding:4px;background:var(--soft);border-radius:16px}
+#sheet .packRow[hidden]{display:none}
+#sheet .packRow button{background:none;flex:1;padding:6px 2px;font-size:13px;min-width:0;border-radius:12px;color:var(--ink)}
+#sheet .packRow [aria-pressed=true]{background:var(--surface);color:var(--accent);box-shadow:0 2px 6px #0001}
+#sheet .collection{height:clamp(160px,39dvh,360px);overflow:auto;align-content:start;overscroll-behavior:contain}
+#sheet .collection button{background:none;position:relative;touch-action:pan-y;user-select:none;-webkit-touch-callout:none;min-width:0}
+#sheet .collection button:hover{background:var(--soft)}
+.collection img{object-fit:contain;pointer-events:none;display:block}
+.collection span{position:absolute;right:2px;top:0;color:#d68b19}
+.collection small{grid-column:1/-1;padding:24px}
+#avatar.vinyl{background:repeating-radial-gradient(circle,#17151a 0 2px,#37343a 3px,#17151a 4px);animation:recordSpin 4.8s linear infinite;box-shadow:0 0 0 2px #111,0 5px 18px #39112b42}
+#avatar.vinyl img{inset:20%;width:60%;height:60%;box-shadow:0 0 0 2px #e7ba96}
+#avatar.vinyl:after{display:none}
+#avatar.vinyl:before{content:'';position:absolute;z-index:1;width:6px;height:6px;background:#19171b;border:1px solid #e7ba96;border-radius:100%}
+#avatar.buffering{outline:2px dashed #dd7698}
+@keyframes recordSpin{to{transform:rotate(360deg)}}
+#sheet:has(.book){width:min(650px,100%);background:#19151b;color:#ffe9c8}
+body:has(main:not([hidden])) #sheet:has(.book) header{background:#19151b;color:#ffe9c8}
+#sheet .book{padding:24px clamp(14px,4vw,36px);border-radius:20px;background:radial-gradient(ellipse 100% 280px at top,#603840,transparent),#241e22;text-align:center}
+#sheet .book small{color:#e3bd95;letter-spacing:.15em;font-size:11px}
+.book h2{font:normal 26px/1.2 Georgia,serif;margin:12px 0 20px}
+.book>h2{font-size:36px;font-style:italic}
+.book section{border-top:1px solid #ffe9c830;padding:26px 0}
+.book p{white-space:pre-line;line-height:1.8;text-align:left;color:#eddfd2}
+.book figure{margin:22px 0}
+#sheet .book img{width:100%;max-height:60dvh;object-fit:contain;border-radius:12px}
+.book figcaption{font:italic 15px Georgia;color:#e3bd95;margin:8px}
+.book .songCard{display:block;position:static;width:100%;height:auto;padding:16px;background:#402c32;border-radius:20px}
+.songCard audio{width:100%}
