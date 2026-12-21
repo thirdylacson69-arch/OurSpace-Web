@@ -12,7 +12,7 @@ export function worker(auth){
 export function filePacket(raw){
  try{
   let p=JSON.parse(raw);if(p.ourspace_reply_v===1)p=JSON.parse(p.text);
-  if(p.ourspace_file_v===1&&/^ourspace_files\/[A-Za-z0-9]{10,128}\/[a-f0-9-]{36}\.[a-z0-9]{1,10}$/.test(p.fileId)&&typeof p.name==='string'&&p.name.length<=180&&p.bytes>0&&p.bytes<=100000000)return p;
+  if(p.ourspace_file_v===1&&typeof p.fileId==='string'&&(/^enc1-[a-f0-9]{32}$/.test(p.fileId)||/^ourspace_files\/[A-Za-z0-9]{10,128}\/[a-f0-9-]{36}\.[a-z0-9]{1,10}$/.test(p.fileId))&&typeof p.name==='string'&&p.name.length<=180&&p.bytes>0&&p.bytes<=100000000)return p;
  }catch{}
  return null;
 }
@@ -28,3 +28,4 @@ export async function downloadFile(request,packet){
  const blob=await response.blob();if(blob.size!==packet.bytes)throw Error('Incomplete download.');
  return blob;
 }
+

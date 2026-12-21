@@ -1,10 +1,10 @@
-import {pictures,portrait,previews} from './photos.js?v=213';
+import {pictures,portrait,previews} from './photos.js?v=214';
 import {access} from './local.js?v=210';
-import {challenge,request,waitForApproval,storedSession} from './integration/opaque-client.mjs?v=210';
-import {database} from './integration/opaque-database.mjs?v=213';
+import {challenge,request,waitForApproval,storedSession} from './integration/opaque-client.mjs?v=214';
+import {database} from './integration/opaque-database.mjs?v=214';
 import {qrCanvas} from './integration/qr-render.mjs?v=210';
-import {linked} from './online.js?v=213';
-import {filePacket} from './media.js?v=210';
+import {linked} from './online.js?v=214';
+import {filePacket} from './media.js?v=214';
 const $=id=>document.getElementById(id);
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
 const notice=t=>($('signin').hidden?$('notice'):$('loginError')).textContent=t;
@@ -41,7 +41,14 @@ function clearViewer(){
  for(const player of $('body').querySelectorAll('video,audio'))player.pause();
 }
 $('sheet').addEventListener('close',clearViewer);
+let wallKey;
 function refreshProfile(){
+ const {wallpaper,presence}=cloud?.appearance()||{};
+ const image=wallpaper?.mode==='custom'?wallpaper.image:'';
+ if(image!==wallKey){wallKey=image;portrait($('wall'),{cover:image},true)}
+ const active=Object.values(presence||{}).some(p=>p?.updatedAt>Date.now()-65000);
+ $('avatar').classList.toggle('online',active);
+
  const peer=cloud?.profiles()[1]||{};
  portrait($('avatar'),peer);
  $('status').textContent=cloud?peer.nickname||'Your partner':'On this device';
@@ -57,26 +64,42 @@ async function encodePhoto(file,cover){
  const bitmap=await createImageBitmap(file);
  try{
   const canvas=el('canvas'),ctx=canvas.getContext('2d');
-  canvas.width=cover?720:300;canvas.height=cover?300:300;
+  canvas.width=cover?720:300;canvas.height=300;
+  if(cover==='wall'){
+   const ratio=Math.min(1,1080/Math.max(bitmap.width,bitmap.height));
+   canvas.width=Math.max(1,Math.round(bitmap.width*ratio));canvas.height=Math.max(1,Math.round(bitmap.height*ratio));
+  }
   const scale=Math.max(canvas.width/bitmap.width,canvas.height/bitmap.height);
   ctx.fillStyle='#fff7f9';ctx.fillRect(0,0,canvas.width,canvas.height);
   ctx.drawImage(bitmap,(canvas.width-bitmap.width*scale)/2,(canvas.height-bitmap.height*scale)/2,bitmap.width*scale,bitmap.height*scale);
   for(const q of [.87,.73,.55,.38,.24]){
    const data=canvas.toDataURL('image/jpeg',q).split(',')[1];
-   if(data.length<=60000)return data;
+   if(data.length<=(cover==='wall'?160000:60000))return data;
   }
   throw Error('Choose a smaller picture.');
  }finally{bitmap.close()}
 }
 function showGallery(){
- const list=el('div',null,'collection');
- for(const m of [...rows].reverse())if(pictures(m).length)list.append(gallery.tiles(m));
- panel('Shared media',el('small',list.childElementCount?'From loaded messages · newest first':'No media in the loaded messages.'),list,
- btn('Load older messages',()=>{close();cloud.older()}));
+ const list=el('div',null,'collection'),tabs=el('div',null,'filters'),info=el('small');
+ function select(kind,tab){
+  for(const node of tabs.children)node.setAttribute('aria-pressed',String(node===tab));
+  list.replaceChildren();
+  for(const m of [...rows].reverse()){
+   const parts=pictures(m);
+   if(parts.length&&kind!=='file'&&(!kind||parts.some(part=>part.type===kind)))list.append(gallery.tiles(m,kind));
+   else if(filePacket(m.text)&&(!kind||kind==='file'))list.append(btn('↓ '+describe(m),()=>actions(m)));
+  }
+  info.textContent=list.childElementCount?'Loaded messages · newest first':'No matching attachments in loaded messages.';
+ }
+ for(const [label,kind] of [['All',''],['Photos','image'],['Videos','video'],['Voice','voice'],['Files','file']]){
+  const tab=btn(label,()=>select(kind,tab));tabs.append(tab);
+ }
+ panel(cloud.locked?'Locked media & files':'Shared media & files',tabs,info,list,btn('Load older messages',()=>{close();cloud.older()}));
+ select('',tabs.firstChild);
 }
 async function openMedia(m,index){
- const session=cloud,parts=pictures(m),part=parts[index];
- if(!session||session.locked||!part)return;
+ const session=cloud,serial=session?.serial,parts=pictures(m),part=parts[index];
+ if(!session||!part)return;
  clearViewer();const seq=viewSequence;
  const hold=el('div','Opening…','viewer'),bar=el('div',null,'photoControls');
  if(index>0)bar.append(btn('Previous',()=>openMedia(m,index-1)));
@@ -84,8 +107,8 @@ async function openMedia(m,index){
  bar.append(btn('Message',()=>{clearViewer();actions(m)}));
  panel(parts.length>1?'Album · '+(index+1)+' / '+parts.length:part.type==='voice'?'Voice message':part.type==='video'?'Video':'Photo',hold,bar);
  try{
-  const blob=part.file?(await session.download(m)).blob:await session.asset(m.id,index,false);
-  if(seq!==viewSequence||cloud!==session||session.locked||!hold.isConnected||!$('sheet').open)return;
+  const blob=part.file?(await session.download(m)).blob:await session.asset(m,index,false);
+  if(seq!==viewSequence||cloud!==session||session.serial!==serial||!hold.isConnected||!$('sheet').open)return;
   viewerURL=URL.createObjectURL(blob);
   const media=el(part.type==='image'?'img':part.type==='video'?'video':'audio');
   media.controls=true;media.playsInline=true;
@@ -121,9 +144,16 @@ function render(bottom=false){
   const feed=$('feed'),atEnd=feed.scrollHeight-feed.clientHeight-feed.scrollTop<50,top=feed.scrollTop;
   urls.forEach(u=>URL.revokeObjectURL(u));urls=[];
   const list=document.createDocumentFragment(),q=$('search').value.toLowerCase();
+  let lastDay;
   for(const m of rows){
     if(onlyPins&&!m.pin||!describe(m).toLowerCase().includes(q))continue;
     const b=btn('',()=>actions(m),'bubble'+(m.sender===mine()?' mine':''));
+    const date=new Date(m.timestamp),day=date.toDateString();
+    if(m.timestamp&&day!==lastDay){lastDay=day;list.append(el('div',day===new Date().toDateString()?'Today':date.toLocaleDateString([],{month:'short',day:'numeric',year:'numeric'}),'day'))}
+    if(!m.type&&[11,12,13].includes(+m.bubbleStyle))b.dataset.skin=m.bubbleStyle;
+    let start;
+    b.ontouchstart=e=>{start=e.touches.length===1?e.touches[0]:null};
+    b.ontouchend=e=>{const end=e.changedTouches[0];if(start&&end.clientX-start.clientX>65&&Math.abs(end.clientY-start.clientY)<28&&!m.text.startsWith('☎')){e.preventDefault();compose(m,false)}};
     const {text,quoted}=unpack(m.text);
     if(quoted)b.append(el('small','↳ '+quoted.slice(0,130)));
     if(m.pin)b.append(el('small','Pinned'));
@@ -135,14 +165,15 @@ function render(bottom=false){
         const img=el('img');img.src=URL.createObjectURL(m.file);urls.push(img.src);img.alt='';b.append(img);
       }
       const parts=pictures(m),label=describe(m);
-      if(parts.length&&cloud&&!cloud.locked){
+      if(parts.length&&cloud){
        b.classList.add('visual');b.append(gallery.tiles(m));
        if(!parts[0].file&&label&&!/^(📷 Photo|▶ Video|▶ Voice message|Album · [0-9]+ items)$/.test(label))b.append(el('span',label));
       }else b.append(el('span',label));
     }
+    if(cloud&&text.startsWith('☎ OurSpace call'))b.append(el('strong','↗ Call back','callback'));
     if(cloud&&m.sender===cloud.peer&&!m.seen)b.dataset.unseen=m.id;
     const receipt=cloud&&m.sender===mine()?(m.seen?' · Seen':m.delivered?' · Delivered':' · Sent'):'';
-    if(m.timestamp)b.append(el('small',(m.edited?'Edited · ':'')+new Date(m.timestamp).toLocaleString([],{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})+receipt));
+    if(m.timestamp)b.append(el('small',(m.edited?'Edited · ':'')+new Date(m.timestamp).toLocaleString([],{hour:'2-digit',minute:'2-digit'})+receipt));
     const reacts=Object.values(m.reactions||{}).filter(x=>typeof x==='string').slice(0,2).join('');
     if(reacts)b.append(el('span',reacts,'react'));
     list.append(b);
@@ -160,12 +191,18 @@ async function local(bottom=false){
   if(v===version&&!cloud){rows=data.sort((a,b)=>a.timestamp-b.timestamp);render(bottom)}
 }
 async function save(m){await access('put',m);await local()}
-async function send(text,file){
+async function send(text,file,files,caption){
+  const session=cloud,serial=session?.serial;
   
   const msg={text,sender:mine(),timestamp:Date.now()};
   if(file)msg.file=file;
   if(reply)msg.text=JSON.stringify({ourspace_reply_v:1,text,replyToId:reply.id,replyToSender:reply.sender,replyToText:describe(reply).slice(0,130)});
-  if(cloud)await cloud.send(msg);
+  if(cloud){
+   if(files){msg.files=files;msg.caption=caption}
+   if(reply&&file)msg.reply=JSON.parse(msg.text);
+   await session.send(msg);
+   if(session!==cloud||serial!==session.serial)return;
+  }
   else {msg.id=crypto.randomUUID();await save(msg)}
   reset();$('search').value='';onlyPins=false; $('pins').textContent='Pins';render(true);
 }
@@ -176,7 +213,7 @@ function compose(m,edit){
 }
 $('quote').onclick=()=>{if(editing)$('draft').value='';reset()};
 function actions(m){
-  const items=pictures(m).length&&cloud&&!cloud.locked?[btn('Open media',()=>openMedia(m,0))]:[],call=m.text.startsWith('☎ OurSpace call'),wheel=m.text.startsWith('🎡 Spin the Wheel Result:'),file=m.file||m.type==='file'||filePacket(m.text);
+  const items=pictures(m).length&&cloud?[btn('Open media',()=>openMedia(m,0))]:[],call=m.text.startsWith('☎ OurSpace call'),wheel=m.text.startsWith('🎡 Spin the Wheel Result:'),file=m.file||m.type==='file'||filePacket(m.text);
   if(!file&&!call){
     const bar=el('div',null,'row');
     for(const emoji of ['❤️','😆','😮','😢','😡','🥰'])bar.append(btn(emoji,async()=>{
@@ -190,7 +227,13 @@ function actions(m){
     }
     items.push(btn(m.pin?'Unpin':'Pin',()=>{close();return cloud?cloud.pin(m,describe(m)):save({...m,pin:!m.pin})}));
   }
-  if(cloud&&filePacket(m.text))items.push(btn('Download',async()=>{const {blob,name}=await cloud.download(m);const a=el('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}));
+  if(cloud&&filePacket(m.text))items.push(btn('Download',async()=>{const session=cloud,serial=session.serial,{blob,name}=await session.download(m);if(session!==cloud||serial!==session.serial)return;const a=el('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}));
+  if(m.edited&&cloud)items.push(btn('Edit history',async()=>{
+   const session=cloud,serial=session.serial,history=await session.history(m);
+   if(session!==cloud||session.serial!==serial||!$('sheet').open)return;
+   const items=Object.values(history||{}).sort((a,b)=>b.versionAt-a.versionAt);
+   panel('Edit history',el('strong','Current'),el('p',describe(m)),...items.flatMap(v=>[el('small',new Date(v.versionAt).toLocaleString()),el('p',unpack(v.text).text)]));
+  }));
   if(!call)items.push(btn('Reply',()=>compose(m,false)));
   if(m.file){
     const a=el('a','Download '+m.file.name);a.href=URL.createObjectURL(m.file);urls.push(a.href);a.download=m.file.name;items.push(a);
@@ -225,10 +268,27 @@ $('stickers').onclick=()=>{
   }
   panel('Stickers',grid);
 };
-function pick(camera){
- const session=cloud,input=el('input');input.type='file';input.accept=camera?'image/*':'image/*,video/*';
+function pick(camera,any=false){
+ const session=cloud,locked=!!session?.locked,input=el('input');
+ input.type='file';input.multiple=!!session&&!camera&&!any;
+ if(!any)input.accept=camera?'image/*':'image/*,video/*';
  if(camera)input.setAttribute('capture','environment');
- input.onchange=guard(()=>{if(session===cloud&&!cloud?.locked&&input.files[0])return send(input.files[0].name,input.files[0])});
+ input.onchange=guard(async()=>{
+  const files=Array.from(input.files);input.value='';
+  if(!files.length||session!==cloud)return;
+  if(files.length>20)throw Error('Choose up to 20 items.');
+  function review(){
+   if(session!==cloud||locked!==!!session?.locked)return;
+   const serial=session?.serial,caption=el('input'),list=el('div',null,'selection');
+   caption.placeholder='Add a caption';caption.maxLength=500;
+   for(const f of files)list.append(el('small',f.name+' · '+Math.ceil(f.size/1024)+' KB'));
+   panel(locked?'Send to locked chat':'Send attachment',list,...(session&&!any?[caption]:[]),btn(locked?'Send privately':'Send',async()=>{
+    if(session!==cloud||serial!==session?.serial)return;
+    close();await send(files[0].name,files[0],files,caption.value.trim());
+   },'go'));
+  }
+  if(locked&&!session.locked)await unlockChat(review);else review();
+ });
  input.click();
 }
 $('gallery').onclick=()=>pick(false);
@@ -237,11 +297,7 @@ $('mic').onclick=guard(async()=>{
  if(!window.MediaRecorder||!navigator.mediaDevices?.getUserMedia)throw Error('Microphone requires HTTPS and a supported browser.');
  await record();
 });
-$('more').onclick=()=>{
-  const input=el('input');input.type='file';input.onchange=guard(()=>{const f=input.files[0];if(f){close();return send(f.name,f)}});
-  panel('Attachment',el('small',cloud?'Uploaded to your existing storage when selected.':'Stored in this browser only.'),input);
-  if(!cloud&&window.MediaRecorder&&navigator.mediaDevices?.getUserMedia)$('body').append(btn('Record voice message',record));
-};
+$('more').onclick=()=>panel(cloud?.locked?'Private attachments':'Attachments',btn('Photos & videos',()=>pick(false)),btn('Camera',()=>pick(true)),btn('Document or file',()=>pick(false,true)),btn('Record voice',()=>$('mic').click()),...(cloud?[btn(cloud.locked?'Locked media & files':'Shared media & files',showGallery)]:[]));
 $('spin').onclick=()=>{
   const input=el('textarea'),result=el('strong');input.rows=5;input.placeholder='One choice per line';input.maxLength=1000;
   const share=btn('Send result',()=>{close();return send(share.value)},'go');share.hidden=true;
@@ -254,7 +310,7 @@ $('spin').onclick=()=>{
   }),result,share);
 };
 function switchMode(session){
-  gallery.clear();clearViewer();cloud=session;refreshProfile();if(session)showChat();version++;rows=[];reset();$('draft').value=$('search').value='';onlyPins=false;$('pins').textContent='Pins';
+  gallery.clear();clearViewer();cloud=session;$('relock').hidden=true;$('body').replaceChildren();refreshProfile();if(session)showChat();version++;rows=[];reset();$('draft').value=$('search').value='';onlyPins=false;$('pins').textContent='Pins';
   $('audio').hidden=$('video').hidden=!cloud;$('more').hidden=false;$('lockchat').hidden=!cloud;$('lockchat').textContent='Locked chat';
   $('status').textContent=cloud?'Your partner':'On this device';render(true);
 }
@@ -318,16 +374,19 @@ async function enterLinked({token,uid,peer}){
   switchMode(null);close();await session.logout();await clearing;await startLogin();notice('This device was signed out.');
  }
  const {D,ref}=database(endpoint,token,revoked);
- const auth={currentUser:{uid},async link(path,body,headers={}){
+ const auth={currentUser:{uid},async link(path,body,headers={},signal){
    if(closed)throw Error('Signed out.');
-   const r=await fetch(endpoint+'/pair'+path,{method:'POST',body,headers:{...(body instanceof FormData?{}:{'Content-Type':'application/json'}),...headers,Authorization:'Bearer '+token},redirect:'error',cache:'no-store'});
+   const original=session.serial;
+   const r=await fetch(endpoint+'/pair'+path,{signal,method:'POST',body,headers:{...D.privateHeaders(),...(body instanceof FormData?{}:{'Content-Type':'application/json'}),...headers,Authorization:'Bearer '+token},redirect:'error',cache:'no-store'});
    if(r.status===401)await revoked();
+   if(r.status===423&&cloud===session&&session.locked&&session.serial===original)exitPrivate();
+   if(path==='/private/open'&&!r.ok)throw Error(({403:'Incorrect PIN.',409:'PIN changed. Reopen locked chat.',429:'Too many attempts. Wait a minute.'})[r.status]||'Could not verify PIN. Try again.');
    if(!r.ok)throw Error('Linked service unavailable ('+r.status+').');
    return r;
  }};
  session=linked({D,ref,auth,uid,peer,notice,done:()=>finish(false)});
  cancelQR();close();switchMode(session);
- session.listen(data=>{if(cloud===session){rows=data;render()}},()=>{if(cloud===session)refreshProfile()});
+ session.listen(data=>{if(cloud===session){rows=data;render()}},()=>{if(cloud===session)refreshProfile()},()=>{if(cloud===session)exitPrivate()});
 }
 async function restore(){
  try{
@@ -371,12 +430,27 @@ function emailLogin(){
  for(const f of [email,password])f.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();go()}};
    panel('Sign in with email',email,password,submit,msg,qr);
 }
+function customize(){
+ const session=cloud,choices=el('div',null,'choices'),input=el('input');
+ input.type='file';input.accept='image/*';
+ for(const [i,name] of [[0,'Classic'],[11,'Peach'],[12,'Sky'],[13,'Honey']]){
+  const item=btn(name,async()=>{await session.skin(i);close()},'bubble mine');
+  if(i)item.dataset.skin=i;
+  item.setAttribute('aria-pressed',String((session.appearance().style[session.uid]||0)===i));choices.append(item);
+ }
+ panel('Chat appearance',el('strong','My message bubbles'),choices,el('strong','Wallpaper for both of you'),input,btn('Apply photo',async()=>{
+  if(!input.files[0])throw Error('Select a photo first.');
+  const image=await encodePhoto(input.files[0],'wall');
+  if(session!==cloud||!input.isConnected||!$('sheet').open)return;
+  await session.background(image);close();
+ },'go'),btn('Restore default wallpaper',async()=>{await session.background('');close()}));
+}
 $('menu').onclick=()=>{
   const modes=el('div',null,'row modes');for(const t of ['Light','Dark','OLED'])modes.append(btn(t,()=>{theme(t);$('menu').click()},document.documentElement.dataset.mode===t?'go':''));
-  panel('OurSpace',el('strong','Appearance'),modes,cloud?btn('Profiles',profiles):btn('Local files',album),...(cloud&&!cloud.locked?[btn('Photos, videos & voice',showGallery)]:[]),...(cloud?[btn('Load older messages',()=>{close();cloud.older()}),btn('Partner location',locationPanel)]:[]),cloud?btn('Sign out',async()=>{await cloud.logout();close();switchMode(null);await startLogin()}):btn('Connect OurSpace',()=>{close();return startLogin()}),el('small',cloud?'Sign out before leaving a shared device. Online messages are separate from local messages.':'Local messages and attachments are visible to anyone using this browser profile.'));
+  panel('OurSpace',el('strong','Appearance'),modes,cloud?btn('Profiles',profiles):btn('Local files',album),...(cloud?[btn('Chat appearance',customize),btn(cloud.locked?'Locked media & files':'Shared media & files',showGallery),btn(cloud.locked?'Lock & exit':'Locked chat',()=>{close();$('lockchat').click()})]:[]),...(cloud?[btn('Load older messages',()=>{close();cloud.older()}),btn('Partner location',locationPanel)]:[]),cloud?btn('Sign out',async()=>{await cloud.logout();close();switchMode(null);await startLogin()}):btn('Connect OurSpace',()=>{close();return startLogin()}),el('small',cloud?'Sign out before leaving a shared device. Online messages are separate from local messages.':'Local messages and attachments are visible to anyone using this browser profile.'));
 };
 for(const id of ['audio','video'])$(id).onclick=guard(()=>cloud.start(id==='video'));
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=213',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=214',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
 const chat=document.querySelector('main');
 function route(hash){history.replaceState(null,'','#'+hash)}
 function showChat(){
@@ -431,12 +505,12 @@ function album(){
   panel('Local files',el('small',entries.length+' attachments'),...entries.map(m=>btn(m.file.name,()=>actions(m))));
 }
 async function record(){
-  const session=cloud;
+  const session=cloud,serial=session?.serial;
   const prompt=el('small','Waiting for microphone access…');
   panel('Voice message',prompt);
   const stream=await navigator.mediaDevices.getUserMedia({audio:true});
   const release=()=>stream.getTracks().forEach(t=>t.stop());
-  if(!prompt.isConnected||!$('sheet').open||cloud!==session||session?.locked){release();return}
+  if(!prompt.isConnected||!$('sheet').open||cloud!==session||session?.serial!==serial){release();return}
   try{
     const mimeType=['audio/mp4','audio/ogg;codecs=opus'].find(t=>MediaRecorder.isTypeSupported(t));const recorder=new MediaRecorder(stream,mimeType?{mimeType}:{}),parts=[];
     let keep=false;
@@ -445,7 +519,7 @@ async function record(){
     recorder.ondataavailable=e=>parts.push(e.data);
     recorder.onstop=guard(async()=>{
       clearTimeout(timer);release();
-      if(!keep||cloud!==session||session?.locked||!parts.length)return;
+      if(!keep||cloud!==session||session?.serial!==serial||!parts.length)return;
       const type=recorder.mimeType,extension=type.includes('mp4')?'m4a':type.includes('ogg')?'ogg':'webm';
       await send('Voice message',new File(parts,'Voice.'+extension,{type}));
     });
@@ -455,19 +529,41 @@ async function record(){
   }catch(error){release();throw error}
 }
 
-$('lockchat').onclick=guard(async()=>{
- if(!cloud)return;
- if(cloud.locked){reset();$('draft').value='';cloud.lock();rows=[];gallery.clear();render();$('lockchat').textContent='Locked chat';$('more').hidden=false;return}
- const exists=await cloud.pinExists(),pin=el('input'),confirm=el('input');
- for(const field of [pin,confirm]){field.type='password';field.inputMode='numeric';field.maxLength=8}
+function resetChannel(){
+ clearViewer();gallery.clear();rows=[];reset();clearTimeout(seenTimer);
+ $('body').replaceChildren();$('quote').textContent=$('title').textContent='';
+ $('draft').value=$('search').value='';onlyPins=false;$('pins').textContent='Pins';
+ $('lockchat').textContent=cloud?.locked?'Lock & exit':'Locked chat';
+ $('relock').hidden=!cloud?.locked;$('toolsbar').hidden=true;$('tools').setAttribute('aria-expanded','false');
+ render(true);refreshProfile();
+}
+function exitPrivate(){
+ if(!cloud?.locked)return;
+ close();cloud.lock();resetChannel();
+}
+async function unlockChat(after){
+ const session=cloud,exists=await session.pinExists(),pin=el('input'),confirm=el('input'),error=el('small');
+ if(session!==cloud||document.hidden||session.locked)return;
+ for(const field of [pin,confirm]){field.type='password';field.inputMode='numeric';field.maxLength=8;field.autocomplete='off'}
  pin.placeholder='PIN';confirm.placeholder='Confirm PIN';
- panel(exists?'Unlock private chat':'Set your cloud PIN',pin,...(exists?[]:[confirm]),btn('Continue',async()=>{
-  await cloud.unlock(pin.value,confirm.value);if(document.hidden){cloud.lock();throw Error('Unlock again when the app is visible.')}reset();$('draft').value='';rows=[];gallery.clear();render();$('lockchat').textContent='Lock & exit';$('more').hidden=true;close()
- },'go'));
-});
-
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&cloud?.locked){close();reset();$('draft').value='';cloud.lock();rows=[];gallery.clear();$('lockchat').textContent='Locked chat';$('more').hidden=false;render()}});
-
+ const submit=btn('Continue',async()=>{
+  submit.disabled=true;
+  try{
+   await session.unlock(pin.value,confirm.value);
+   if(session!==cloud)return;
+   if(document.hidden||!$('sheet').open||!pin.isConnected){exitPrivate();return}
+   close();resetChannel();after?.();
+  }catch(e){error.textContent=e.message;pin.focus()}
+  finally{pin.value=confirm.value='';submit.disabled=false}
+ },'go');
+ panel(exists?'Unlock private chat':'Set your cloud PIN',el('small','Use 4–8 digits. Leaving this tab locks the chat.'),pin,...(exists?[]:[confirm]),error,submit);
+ for(const field of [pin,confirm])field.onkeydown=e=>{if(e.key==='Enter')submit.click()};
+ pin.focus();
+}
+$('relock').onclick=exitPrivate;
+$('lockchat').onclick=guard(()=>cloud?.locked?exitPrivate():cloud&&unlockChat());
+document.addEventListener('visibilitychange',()=>{if(document.hidden)exitPrivate()});
+window.addEventListener('pagehide',exitPrivate);
 function locationPanel(){
  const session=cloud;if(!session)return;
  const info=el('p');

@@ -7,8 +7,8 @@ export async function challenge(){
  const payload=['ourspace-link','v2',id,await sha(secret),expires,code].join(':');
  return {payload,code,expires,token:id+'.'+secret};
 }
-export async function request(endpoint,token,path,body={},signal){
- const response=await fetch(endpoint+'/pair/'+path,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'error',cache:'no-store',signal});
+export async function request(endpoint,token,path,body={},signal,grant){
+ const response=await fetch(endpoint+'/pair/'+path,{method:'POST',headers:{...(grant?{'X-Private-Session':grant}:{}),Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'error',cache:'no-store',signal});
  if(!response.ok){const err=Error(response.status===401?'Device session expired or revoked.':'Link service unavailable.');err.status=response.status;throw err}
  return response.json();
 }
@@ -32,3 +32,4 @@ export async function storedSession(mode,value){
   tx.oncomplete=()=>res(r.result);tx.onerror=tx.onabort=()=>rej(tx.error);
  })}finally{db.close()}
 }
+

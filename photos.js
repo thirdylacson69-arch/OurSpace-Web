@@ -1,4 +1,4 @@
-import {filePacket} from './media.js?v=213';
+import {filePacket} from './media.js?v=214';
 export function pictures(m){
  if(m.type==='album')return Object.values(m.media||{}).slice(0,20);
  if(['image','video','voice'].includes(m.type))return [m];
@@ -12,7 +12,7 @@ export function portrait(node,profile,cover=false){
  const value=profile?.[cover?'cover':'avatar'];
  const fallback=()=>node.textContent=cover?'':Array.from(profile?.nickname||'♡')[0];
  fallback();
- if(typeof value!=='string'||!value||value.length>300000)return;
+ if(typeof value!=='string'||!value||value.length>524288)return;
  try{
   const data=Uint8Array.from(atob(value),c=>c.charCodeAt(0));
   const mime=data[0]===255?'jpeg':data[0]===137?'png':data[0]===82?'webp':data[0]===71?'gif':null;
@@ -36,18 +36,19 @@ export function previews(getSession,open){
    const thumb=queue.shift();
    if(!thumb.isConnected)continue;
    const {message,index,part}=thumb.mediaData,session=getSession(),start=epoch;
-   if(!session||session.locked)continue;
+   if(!session)continue;
+   if(session.locked&&part.type==='video'&&!part.lockedPosterId){thumb.textContent='Open video';continue}
    const key=message.id+':'+index;
    running++;
    try{
     let item=cache.get(key);
     if(!item){
      item={};cache.set(key,item);
-     item.job=(part.file?session.download(message).then(r=>r.blob):session.asset(message.id,index,true))
+     item.job=(part.file?session.download(message).then(r=>r.blob):session.asset(message,index,true))
       .then(blob=>{
-       if(start!==epoch||session!==getSession()||session.locked)throw Error();
+       if(start!==epoch||session!==getSession())throw Error();
        item.src=URL.createObjectURL(blob);
-       if(cache.size>48)for(const [id,entry] of cache){
+       if(cache.size>(session.locked?8:48))for(const [id,entry] of cache){
         if(entry.src&&id!==key){cache.delete(id);URL.revokeObjectURL(entry.src);break}
        }
        return item.src;
@@ -68,9 +69,10 @@ export function previews(getSession,open){
   }
   run();
  },{rootMargin:'140px'});
- function tiles(message){
+ function tiles(message,filter){
   const box=document.createElement('div');box.className='tiles';
   pictures(message).forEach((part,index)=>{
+   if(filter&&part.type!==filter)return;
    const tile=document.createElement('span');tile.className='tile '+part.type;
    tile.mediaData={message,index,part};
    tile.onclick=e=>{e.stopPropagation();open(message,index)};
