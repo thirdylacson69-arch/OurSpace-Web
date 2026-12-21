@@ -1,6 +1,5 @@
 import {tracker} from './location.js?v=213';
-import {relay} from './relay.js?v=206b';
-import {calls} from './rtc.js?v=230';
+import {calls} from './rtc.js?v=240';
 import {privateSession} from './private.js?v=214';
 import {prepareMessage} from './send.js?v=218';
 import {worker,BASE,ARCHIVE,uploadFile,downloadFile,filePacket} from './media.js?v=214';
@@ -38,7 +37,7 @@ function build({D,ref,auth,uid,peer,notice,done,db}){
   callOff.forEach(stop=>stop());callOff=[];rtc?.stop();
   clearTimeout(timeout);typingUntil=0;
   const channel=locked?'lockedCalls':'calls';
-  rtc=calls({D,ref,uid,peer,channel,watch:(p,h)=>watch(p,h,callOff),notice,relay:check=>relay(auth,check)});
+  rtc=calls({D,ref,uid,peer,channel,watch:(p,h)=>watch(p,h,callOff),notice,alertPhone:(id,action)=>auth.link(locked?'/private/call-alert':'/call-alert',JSON.stringify({id,action}),{},AbortSignal.timeout(12000))});
   rtc.listen();
   watch((locked?'lockedTyping/':'typing/')+peer,v=>{
    clearTimeout(timeout);onProfile();
@@ -170,4 +169,3 @@ function build({D,ref,auth,uid,peer,notice,done,db}){
   async logout(){serial++;callOff.forEach(stop=>stop());vault.close();location.stop();clearTimeout(timeout);channelOff.forEach(stop=>stop());off.forEach(stop=>stop());rtc.stop();D.goOffline(db);await done()}
  };
 }
-
