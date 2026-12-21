@@ -184,7 +184,7 @@ function showGallery(initial){
    }else if(section==='Files'){
     const file=filePacket(m.text);
     if(file)card('Files',file.name,(file.bytes/1024).toFixed(1)+' KB',()=>actions(m));
-    else if(pictures(m).some(p=>p.type==='voice'))card('Files',describe(m),'Voice message',()=>openMedia(m,0));
+
    }else if(pictures(m).some(p=>['image','video'].includes(p.type)&&(kind==='visual'||p.type===kind))){
     const group=gallery.tiles(m,kind);
     for(const tile of Array.from(group.children)){
