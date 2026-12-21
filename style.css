@@ -949,3 +949,99 @@ body:is(:has(#relock:not([hidden])),[data-mode=Dark] body,[data-mode=OLED] body)
  .callRecap>section{animation:recapIn .26s ease-out}
  @keyframes recapIn{from{opacity:0;transform:translateY(14px)}}
 }
+
+/* Keep the date strip in flow and float the portrait over the wallpaper. */
+.thread:not(.selecting):has(#toolsbar[hidden]):has(#unpinView[hidden]):has(#relock[hidden]){
+ --float-height:92px;
+}
+.thread:has(#holiday:not([hidden])){--holiday-height:102px}
+.thread:not(.selecting):has(#toolsbar[hidden]):has(#unpinView[hidden]):has(#relock[hidden])>header{
+ --overlay:var(--holiday-height,var(--float-height));
+ margin-bottom:calc(-1 * var(--overlay));pointer-events:none;background:none;box-shadow:none;z-index:2
+}
+.thread>header>button,.thread>header #person :is(#avatar,#status){pointer-events:auto}
+.thread>header #person{background:none;box-shadow:none;border:none;pointer-events:none}
+.thread:not(.selecting):has(#toolsbar[hidden]):has(#unpinView[hidden]):has(#relock[hidden]) #feed{
+ padding-top:calc(var(--holiday-height,var(--float-height)) + 6px);
+ scroll-padding-top:var(--holiday-height,var(--float-height))
+}
+.thread:has(#relock[hidden]) #wall:has(img):after{display:none}
+.thread>header #person #status{background:color-mix(in srgb,var(--panel) 68%,transparent);border:0}
+[data-mode=Light] .thread>header #person #status{background:#f5c3d0ad}
+.thread>header>button:not(#together){background:color-mix(in srgb,var(--panel) 66%,transparent);border:0;box-shadow:none;border-radius:50%;width:44px;height:44px;min-height:0}
+[data-mode=Light] .thread>header>button:not(#together){background:#f5c3d0ad;color:#74485e}
+@media(max-height:450px){
+ .thread:not(.selecting):has(#toolsbar[hidden]):has(#unpinView[hidden]):has(#relock[hidden]){--float-height:54px;--holiday-height:54px}
+}
+
+/* Android MomentStyle and the compact reply dock. */
+.momentsDialog[open]{
+ position:fixed;inset:0;margin:0;width:100%;height:100%;height:100dvh;max-height:none;max-width:none;
+ border:0;border-radius:0;padding:var(--top) env(safe-area-inset-right,0px) var(--bottom) env(safe-area-inset-left,0px);
+ display:grid;grid-template-rows:60px minmax(0,1fr) 70px;background:linear-gradient(to bottom right,#ffddea,#fff5ec,#cee7da);
+ color:#372335;color-scheme:light;overflow:hidden;overscroll-behavior:none;user-select:none;-webkit-user-select:none
+}
+.momentsDialog::backdrop{background:#17151b}
+.momentsDialog button{background:none;min-height:0;padding:0;color:inherit}
+.momentsDialog button:disabled{opacity:.35}
+.momentsDialog button:focus-visible{outline:2px solid #994769;outline-offset:-2px}
+.momentsTop,.momentsDock{display:flex;align-items:center;align-self:center;width:100%;margin:auto}
+.momentsTop{padding:0 12px;max-width:980px;height:60px}
+.momentsTop .momentsClose{flex:0 0 60px;height:48px;font-size:32px;font-weight:400;line-height:1}
+.momentsFace{width:30px;height:30px;flex:none;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:#f7f7f7;color:#8e949e}
+.momentsFace img{width:100%;height:100%;min-height:0;object-fit:cover}
+.momentsByline{padding-left:12px;flex:1;min-width:0;line-height:1.23}
+.momentsByline>*{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.momentsByline b{font-size:15px}
+.momentsByline span{font-size:12px;color:#675460}
+.momentsTop .momentsSave{width:48px;height:48px;display:grid;place-items:center;color:#111}
+.momentsSave svg,.momentsLens svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.momentsStage{position:relative;display:grid;place-items:center;overflow:hidden;min-width:0;min-height:0;margin:6px 12px 0;border-radius:20px;touch-action:none;outline:none}
+.momentsFrame{position:absolute;overflow:hidden;border-radius:18px;transform-origin:center;touch-action:none;cursor:zoom-in;max-width:100%;max-height:100%}
+.momentsFrame.magnified{cursor:grab}
+.momentsFrame img,.momentsFrame video{display:block;width:100%;height:100%;max-height:none;max-width:none;object-fit:contain;border-radius:0;pointer-events:none}
+.momentsFrame.hd:not(.magnified):after,.momentsGrid button[data-badge]:after{
+ content:'HD';position:absolute;right:9px;top:13px;background:#211924d9;border-radius:10px;width:28px;line-height:20px;text-align:center;color:#c5f5dc;font-size:11px;font-weight:700
+}
+.momentsDialog.edge{grid-template-rows:minmax(0,1fr)}
+.edge :is(.momentsTop,.momentsDock,.momentRail,.momentsPrev,.momentsNext){display:none}
+.edge .momentsStage{margin:0}
+.momentsPrev,.momentsNext{position:absolute;top:calc(50% - 22px);width:44px;height:44px;display:none}
+@media(hover:hover) and (pointer:fine){
+ .momentsStage :is(.momentsPrev,.momentsNext){display:block;border-radius:50%;background:#211924aa;color:white;font-size:28px}
+ .momentsPrev{left:8px}.momentsNext{right:8px}
+ .edge .momentsStage :is(.momentsPrev,.momentsNext){display:none}
+}
+.momentsDock{width:calc(100% - 36px);max-width:720px;padding:0 4px 0 5px;height:48px;margin:8px auto 14px;background:#fffffff9;border-radius:25px;box-shadow:0 2px 5px #321b2a28}
+.momentsDock .momentsLens{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:50%;background:#994769;color:white}
+.momentsLens svg{width:22px;height:22px}
+.momentsDock .momentsReply{height:100%;flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:left;padding-left:10px;font-weight:400;font-size:15px;color:#64646a}
+.momentsDock .momentsMore{flex:none;width:46px;height:48px;font-size:19px;color:#242427}
+.momentsMenu{position:absolute;z-index:4;right:max(18px,calc(50% - 360px));bottom:calc(72px + var(--bottom));padding:6px 0;background:white;border-radius:14px;box-shadow:0 3px 24px #321b2a30}
+.momentsMenu button{display:block;width:100%;text-align:left;padding:12px 20px;min-width:155px;font-weight:400}
+.momentsMenu button:hover{background:#99476910}
+.momentsDialog.overview{grid-template-rows:54px minmax(0,1fr)}
+.overview .momentsTop{height:54px;padding:0 16px 0 0;justify-content:space-between}
+.overview .momentsTop .momentsAll{height:44px;background:#843d60;border-radius:24px;color:white;padding:0 16px}
+.overview .momentsStage{overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;align-items:start;border-radius:0;margin:0}
+.momentsGrid{width:min(100%,720px);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 17px;padding:6px 18px 24px}
+.momentsGrid button{overflow:hidden;width:100%;aspect-ratio:3/4;background:#f0eeed;position:relative;border-radius:18px;box-shadow:0 3px 7px #321b2a24;border:1.5px solid #fff0f5ef}
+.momentsGrid img{position:absolute;inset:0;width:100%;height:100%;max-height:none;object-fit:cover}
+.momentsGrid button[data-badge]:after{content:attr(data-badge)}
+.momentRail{position:absolute;bottom:9px;display:flex;align-items:center;justify-content:center;width:min(640px,100% - 18px);height:50px;gap:0;padding:0 8px 0 4px;background:linear-gradient(90deg,#352433e4,#171920cd,#223632e0);border:1px solid #ffffff42;color:white;border-radius:26px;font-size:12px;touch-action:manipulation}
+.momentRail button{flex:none;width:38px;height:48px;font-size:12px}
+.momentRail button:first-child{width:40px;height:40px;background:#ffc7da;color:#331e2a;border-radius:50%;font-size:17px}
+.momentRail span{width:48px;text-align:center}
+.momentRail input,.momentEditor input[type=range]{flex:1;min-width:0;padding:0;background:none;accent-color:#ffc7da}
+@media(max-width:378px){.momentRail span:first-of-type{display:none}}
+.momentEditor{position:absolute;inset:0;display:flex;flex-direction:column;gap:10px;padding:calc(var(--top) + 8px) 12px calc(var(--bottom) + 10px);color:white;background:#101014;z-index:5;overflow:auto}
+.momentsDialog:has(.momentEditor)>:not(.momentEditor){visibility:hidden}
+.momentEditor>div{display:flex;align-items:center;justify-content:center;gap:6px}
+.momentEditor>div:first-child{justify-content:space-between;text-align:center}
+.momentEditor button{padding:8px 12px;background:#26252e;border-radius:16px;min-height:38px}
+.momentEditor button[aria-pressed=true],.momentEditor button[title=Done],.momentEditor button[title=Apply]{background:#7c3aed}
+.momentEditor .editWork{flex:1;min-height:100px}
+.editWork canvas{max-width:100%;max-height:100%;touch-action:none;cursor:crosshair}
+.momentEditor button[title^=Color],.momentEditor input[type=color]{width:clamp(23px,7vw,34px);aspect-ratio:1;min-height:0;height:auto;border-radius:50%;padding:0;border:1px solid #ffffff70}
+.momentEditor small{text-align:center;font-size:11px}
+@media(max-width:440px){.momentEditor button{font-size:12px;padding:6px}.momentEditor small{font-size:10px}}

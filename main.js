@@ -1,3 +1,4 @@
+import {showMoments} from './moments.js?v=225';
 import {memories} from './memories.js?v=223';
 import {captures} from './capture.js?v=218';
 import {manilaDay,elapsed} from './clock.js?v=217';
@@ -56,8 +57,9 @@ const layout=workspace({$,portrait,pictures,describe,gallery,session:()=>cloud,h
  regular(){if(cloud?.locked)exitPrivate();else{$('search').value='';syncComposer();onlyPins=false;render(true)}},
  account:profiles,contact:()=>{if(cloud)panel('Profiles',profileCard(cloud.profiles()[1]),profileCard(cloud.profiles()[0]),btn('Edit profile',profiles),btn('Change cover',changeCover))},custom:customize,mediaBtn:showGallery
 }});
-let viewerURL='',viewSequence=0;
+let viewerURL='',viewSequence=0,closeMoments;
 function clearViewer(){
+ closeMoments?.();closeMoments=null;
  viewSequence++;
  if(viewerURL)URL.revokeObjectURL(viewerURL);
  viewerURL='';
@@ -171,10 +173,27 @@ function showGallery(initial){
  dialog.addEventListener('scroll',listener,{passive:true});
  dialog.addEventListener('close',()=>dialog.removeEventListener('scroll',listener),{once:true});
 }
-async function openMedia(m,index){
+async function openMedia(m,index,overview=false){
  const session=cloud,serial=session?.serial,parts=pictures(m),part=parts[index];
  if(!session||!part)return;
  clearViewer();const seq=viewSequence;
+ if(part.type==='image'||part.type==='video'){
+  const valid=()=>seq===viewSequence&&cloud===session&&session.serial===serial;
+  book.pause();
+  closeMoments=showMoments({
+   parts,index,grouped:overview&&parts.length>=4,m,session,valid,portrait,
+   cameraIcon:$('camera').querySelector('svg'),
+   actions:()=>{if(valid())actions(m)},
+   reply:camera=>{
+    if(!valid())return;
+    const start=()=>{if(session===cloud&&serial===session.serial)$('camera').click()};
+    if(camera&&$('sheet').open)$('sheet').addEventListener('close',start,{once:true});
+    else if(camera)requestAnimationFrame(start);
+    compose(m,false);
+   }
+  });
+  return;
+ }
  const hold=el('div','Opening…','viewer'),bar=el('div',null,'photoControls');
  if(index>0)bar.append(btn('Previous',()=>openMedia(m,index-1)));
  if(index+1<parts.length)bar.append(btn('Next',()=>openMedia(m,index+1)));
@@ -343,7 +362,7 @@ function momentCards(m,parts){
   tile.style.aspectRatio=w+'/'+h;tile.style.transform='rotate('+((own?1:-1)*[4,-4,3.5][j])+'deg)';
   tile.style.zIndex=j+1;tile.style.marginTop=100*y/outer+'%';
   tile.classList.add('moment');
-  if(grid)tile.onclick=e=>{e.stopPropagation();openMedia(m,0)};
+  if(grid)tile.onclick=e=>{e.stopPropagation();openMedia(m,0,true)};
   const seconds=Math.max(0,Math.floor(Number(part.duration)||0));
   if(part.type==='video')tile.dataset.badge=seconds?'▶  '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0'):'▶';
   else if(Math.min(part.width,part.height)>=720)tile.dataset.badge='HD';
@@ -905,7 +924,7 @@ $('menu').onclick=()=>{
 };
 $('video').onclick=guard(()=>cloud.start(true));
 $('video').oncontextmenu=e=>{e.preventDefault();if(cloud)panel('Call',btn('Voice call',()=>{close();return cloud.start(false)}),btn('Video call',()=>{close();return cloud.start(true)}))};
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=224',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=225',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
 const chat=document.querySelector('main');
 function route(hash){history.replaceState(null,'','#'+hash)}
 function showChat(){
