@@ -814,6 +814,7 @@ async function enterLinked({token,uid,peer,anniversary}){
    return r;
  }};
  session=linked({D,ref,auth,uid,peer,notice,done:()=>finish(false)});
+ session.account=async(action,data={})=>(await auth.link('/account/'+action,JSON.stringify(data))).json();
  session.anniversary=anniversary;cancelQR();close();switchMode(session);
  session.listen(data=>{if(cloud===session){rows=data;render()}},()=>{if(cloud===session)refreshProfile()},()=>{if(cloud===session)exitPrivate()});
 }
@@ -945,6 +946,57 @@ function updateHeart(){
  portrait(h,cloud.profiles()[1]||{});
 }
 const prefPaths=['M4 20l5-1L21 7l-4-4L5 15zM14 6l4 4','M4 3h16q2 0 2 2v14q0 2-2 2H4q-2 0-2-2V5q0-2 2-2zM3 18l6-6 5 5 4-5 4 5M7 7a2 2 0 1 0 .01 0','M12 22C7 17 2 13 2 8a5 5 0 0 1 10-1A5 5 0 0 1 22 8c0 5-5 9-10 14Z','M2 5h7l3 3h10v12H2zM2 10h20','M5 4h14v12H5zM2 20h20','M5 10h14v12H5zM8 10V7a4 4 0 0 1 8 0v3M12 15v3'];
+async function accountPage(kind,logout){
+ const owner=cloud,devices=kind==='devices',title=devices?'Devices':'Storage & sync';
+ const box=el('section',null,'accountView'),list=el('div'),status=el('small','Loading…');
+ const reload=()=>accountPage(kind,logout),refresh=btn('Refresh',reload);
+ const live=()=>cloud===owner&&box.isConnected&&$('sheet').open;
+ const time=x=>x&&Number.isFinite(+new Date(x))?new Date(x).toLocaleString():'Unavailable';
+ const size=n=>{if(!Number.isFinite(n))return 'Unavailable';let i=0;while(n>=1000&&i<4){n/=1000;i++}return Number(n.toFixed(2))+' '+['B','KB','MB','GB','TB'][i]};
+ function card(label,value){
+  const c=el('section',null,'accountCard');c.append(el('strong',label));if(value)c.append(el('span',value));list.append(c);return c;
+ }
+ const actions=el('div',null,'row');actions.append(btn('‹ Settings',preferences),refresh);refresh.disabled=true;
+ box.append(actions,status,list);panel(title,box);
+ try{
+  const data=await owner.account(kind);if(!live())return;
+  if(devices){
+   status.textContent=data.devices.length+' linked web sessions';
+   for(const d of data.devices.sort((a,b)=>Number(b.current)-Number(a.current)||b.createdAt-a.createdAt)){
+    const c=card(d.label,d.current?'This browser':'Linked browser');
+    for(const t of [d.device,d.area,d.ip?'IP · '+d.ip:'','Linked · '+time(d.createdAt),'Expires · '+time(d.expires)])if(t)c.append(el('small',t));
+    const remove=btn(d.current?'Log out':'Unlink device',()=>{
+     const choice=el('div',null,'row');
+     choice.append(btn('Cancel',()=>choice.replaceWith(remove)),btn('Confirm log out',async()=>{
+      if(!live())return;
+      choice.querySelectorAll('button').forEach(b=>b.disabled=true);
+      try{if(d.current)return await logout();
+       const result=await owner.account('unlink',{id:d.id});if(!result.ok)throw Error();
+       if(live())await reload();
+      }catch{if(live()){choice.replaceWith(remove);status.textContent='Could not confirm sign-out. Refresh to check.'}}
+     }));remove.replaceWith(choice);
+    });c.append(remove);
+   }
+  }else{
+   status.textContent=(data.cached?'Cached report · ':'Updated · ')+time(data.measuredAt);
+   for(const p of data.providers){
+    const known=Number.isFinite(p.usedBytes),cap=p.capacityBytes;
+    const c=card(p.name,size(p.usedBytes)+(known&&cap?' / '+size(cap):''));
+    if(known&&cap){const bar=el('progress');bar.max=cap;bar.value=p.usedBytes;bar.setAttribute('aria-label',p.name);c.append(bar,el('small',size(Math.max(0,cap-p.usedBytes))+' remaining'))}
+    if(p.id==='firebase')c.append(el('small','Estimate from synced messages only. Other Firebase data is excluded.'));
+    else if(p.estimated)c.append(el('small','Estimated logical size'));
+    if(p.measuredAt)c.append(el('small','Measured · '+time(p.measuredAt)));
+   }
+   const sync=card('Sync status',data.messages?data.messages.count+' indexed messages':'Message count unavailable');
+   if(data.migration)sync.append(el('small',data.migration.indexed+' indexed media · '+data.migration.duplicatesPending+' duplicates pending · '+data.migration.deletedCopiesPending+' deletions pending'));
+   sync.append(el('small','App storage allowances exclude bandwidth and other projects. Provider reports may be delayed.'));
+   const local=await navigator.storage?.estimate?.().catch(()=>null);if(!live())return;
+   card('Browser storage',size(local?.usage));
+   list.append(btn(owner.locked?'Locked media & files':'Shared media & files',()=>showGallery()));
+  }
+ }catch(e){if(live())status.textContent='Report unavailable. Check your connection and refresh.'}
+ finally{refresh.disabled=false}
+}
 function preferences(){
  const root=el('section',null,'apkPrefs');
  const group=t=>root.append(el('h3',t));
@@ -961,15 +1013,10 @@ function preferences(){
  const toggle=row(2,'Heart chat head',()=>{const on=toggle.getAttribute('aria-checked')!=='true';localStorage.setItem(heartKey(),on?'1':'0');toggle.setAttribute('aria-checked',String(on));updateHeart()},'Partner photo · Heart-shaped floating chat head');
  toggle.setAttribute('role','switch');toggle.setAttribute('aria-checked',String(localStorage.getItem(heartKey())==='1'));
  group('DATA');
- row(3,'Storage & sync',async()=>{
-  const usage=el('p','Checking browser storage…');
-  panel('Storage & sync',usage,btn(cloud.locked?'Locked media & files':'Shared media & files',()=>showGallery()),btn('Back to Settings',preferences));
-  const stats=await navigator.storage?.estimate?.().catch(()=>null);
-  usage.textContent=stats?.usage!=null?(stats.usage/1048576).toFixed(1)+' MB used on this browser origin':'Browser storage estimate unavailable';
- });
+ row(3,'Storage & sync',()=>accountPage('storage'));
  group('ACCOUNT');
  const logout=async()=>{await cloud.logout();close();switchMode(null);await startLogin()};
- row(4,'Devices',()=>panel('Devices',el('strong','This browser'),el('p',navigator.userAgentData?.platform||navigator.platform||'Web'),el('p','To review or unlink other devices, open Settings → Devices on your signed-in phone.'),btn('Log out of this browser',logout),btn('Back to Settings',preferences)),'Manage connected devices');
+ row(4,'Devices',()=>accountPage('devices',logout),'Manage connected devices');
  row(5,'Log out',logout);
  panel('Settings',root);
 }
@@ -980,7 +1027,7 @@ $('menu').onclick=()=>{
 };
 $('video').onclick=guard(()=>cloud.start(true));
 $('video').oncontextmenu=e=>{e.preventDefault();if(cloud)panel('Call',btn('Voice call',()=>{close();return cloud.start(false)}),btn('Video call',()=>{close();return cloud.start(true)}))};
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=231',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=232',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
 const chat=document.querySelector('main');
 function route(hash){history.replaceState(null,'','#'+hash)}
 function showChat(){

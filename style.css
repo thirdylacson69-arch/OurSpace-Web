@@ -1116,3 +1116,13 @@ body:is(:has(#relock:not([hidden])),[data-mode=Dark] body,[data-mode=OLED] body)
 #webHeart img{width:100%;height:100%;object-fit:cover;pointer-events:none}
 .profileEditor select{padding:8px;background:white;color:#222;border:1px solid #ddd;border-radius:8px}
 .customActions:has(.modes){flex-wrap:wrap}.customActions .modes{flex:0 0 100%}.customActions .modes button{color:var(--ink);background:var(--soft)}.customActions .modes button.go{background:var(--accent);color:var(--on)}
+#sheet:has(.accountView){width:min(96%,500px);max-height:92dvh;margin:auto auto max(12px,env(safe-area-inset-bottom));background:#f5f1ee;color:#463e41;border-radius:23px;color-scheme:light}
+#sheet:has(.accountView) header{background:#f5f1ee}
+.accountView,.accountView>div:not(.row),.accountCard{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.accountView .row{justify-content:space-between}
+.accountCard{background:#fffdfb;padding:16px;border-radius:17px;gap:6px;overflow-wrap:anywhere}
+.accountCard strong{font-size:15px;letter-spacing:0}
+.accountCard span{font-size:14px;color:#47664e;font-weight:600}
+.accountCard progress{width:100%;height:9px;accent-color:#63806b}
+#sheet:has(.accountView) button{background:#eae2e0;color:#614752;padding:9px 14px;border-radius:16px}
+.accountCard button{margin-top:7px}
