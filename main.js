@@ -2,7 +2,7 @@ import {showMoments,clearPhotoCache} from './moments.js?v=238';
 import {memories} from './memories.js?v=223';
 import {captures} from './capture.js?v=218';
 import {manilaDay,elapsed} from './clock.js?v=217';
-import {workspace} from './workspace.js?v=237';
+import {workspace} from './workspace.js?v=245';
 import {pictures,portrait,previews} from './photos.js?v=224';
 import {access} from './local.js?v=210';
 import {challenge,request,waitForApproval,storedSession,validSessionToken} from './integration/opaque-client.mjs?v=242';
@@ -66,7 +66,7 @@ new MutationObserver(()=>{
 }).observe($('recents'),{childList:true});
 const layout=workspace({$,portrait,pictures,describe,gallery,session:()=>cloud,handlers:{
  regular(){if(cloud?.locked)exitPrivate();else{$('search').value='';syncComposer();onlyPins=false;render(true)}},
- account:profiles,contact:()=>{if(cloud)panel('Profiles',profileCard(cloud.profiles()[1]),profileCard(cloud.profiles()[0]),btn('Edit profile',profiles),btn('Change cover',changeCover))},custom:customize,mediaBtn:showGallery
+ account:profiles,custom:customize,mediaBtn:showGallery
 }});
 let viewerURL='',viewSequence=0,closeMoments;
 function clearViewer(){
@@ -107,12 +107,6 @@ function refreshProfile(){
  if($('callFace')){portrait($('callFace'),peer);$('callName').textContent=peer.nickname||peer.displayName||peer.name||'Your partner'}
  portrait($('avatar'),peer);layout.profile(cloud?.profiles()[0]||{},peer);
  $('status').textContent=cloud?peer.nickname||'Your partner':'On this device';
-}
-function profileCard(p){
- const box=el('section',null,'profileCard'),cover=el('div',null,'cover'),photo=el('div',null,'avatar');
- portrait(cover,p,true);portrait(photo,p);
- box.append(cover,photo,el('strong',p.nickname||'OurSpace'),el('p',p.motto||''));
- return box;
 }
 async function encodePhoto(file,cover){
  if(file.size>12000000)throw Error('Choose a photo under 12 MB.');
@@ -1152,7 +1146,7 @@ $('menu').onclick=()=>{
 };
 $('video').onclick=guard(()=>cloud.start(true));
 $('video').oncontextmenu=e=>{e.preventDefault();if(cloud)panel('Call',btn('Voice call',()=>{close();return cloud.start(false)}),btn('Video call',()=>{close();return cloud.start(true)}))};
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=244',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=245',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
 const chat=document.querySelector('main');
 function route(hash){history.replaceState(null,'','#'+hash)}
 function showChat(){
@@ -1193,26 +1187,21 @@ function anniversary(){
  },'go'),btn('Use app date',()=>{localStorage.removeItem(dateKey());counter();close()}))
 };
 guard(async()=>{syncIcon();$('email').disabled=true;await restore();$('email').disabled=false;if(!cloud)await startLogin()})();
-function changeCover(){
- const owner=cloud,input=el('input');input.type='file';input.accept='image/jpeg,image/png,image/webp';
- input.onchange=guard(async()=>{
-  if(!input.files[0])return;
-  const cover=await encodePhoto(input.files[0],true);
-  if(owner!==cloud||!$('sheet').open)return;
-  const [me]=owner.profiles();await owner.edit(me.nickname||'',me.motto||'',{cover});close();
- });input.click();
-}
 function profiles(){
   const [me]=cloud.profiles();
   const name=el('input'),bio=el('textarea');
   name.placeholder='Nickname';name.maxLength=40;name.value=me.nickname||'';
   bio.placeholder='Bio';bio.value=me.motto||'';bio.maxLength=160;
-  const self=profileCard(me),changes={},owner=cloud;
+  const face=el('div',null,'avatar'),changes={},owner=cloud;
+  portrait(face,me);
   const pick=kind=>{
    const input=el('input');input.type='file';input.accept='image/jpeg,image/png,image/webp';
    input.onchange=guard(async()=>{if(input.files[0]){
     changes[kind]=await encodePhoto(input.files[0],kind==='cover');
-    if(owner===cloud&&editor.isConnected)portrait(face,{...me,...changes});
+    if(owner===cloud&&editor.isConnected){
+     if(kind==='avatar')portrait(face,{...me,...changes});
+     else coverChange.textContent='Cover photo selected';
+    }
    }});input.click()
   };
 
@@ -1238,8 +1227,8 @@ function profiles(){
   }
   choose(current,false);mood.append(head,grid);fields.append(mood);
   const change=btn('Change profile photo',()=>pick('avatar'));
-  const face=self.querySelector('.avatar');
-  editor.append(face,change,fields,bar);
+  const coverChange=btn('Change cover photo',()=>pick('cover'));
+  editor.append(face,change,coverChange,fields,bar);
   bar.append(btn('Cancel',close),btn('Save profile',async()=>{
     if(!name.value.trim())throw Error('Nickname required.');
     if(owner!==cloud)return;await owner.edit(name.value.trim(),bio.value.trim(),changes);close();notice('Profile saved.');

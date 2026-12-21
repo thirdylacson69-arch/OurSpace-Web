@@ -127,10 +127,8 @@ body:has(main:not([hidden])) #sheet header{padding:14px 18px;background:var(--su
 body:has(main:not([hidden])) #sheet article{padding:14px 18px max(22px,env(safe-area-inset-bottom));gap:9px}
 body:has(main:not([hidden])) #sheet article>button{padding:12px 16px;text-align:left;border-radius:15px}
 #sheet .row.modes button{flex:1;font-size:14px}
-.profileCard{display:grid;justify-items:center;padding-bottom:16px;background:var(--soft);overflow:hidden;border-radius:20px}
 .cover{height:114px;width:100%;background:linear-gradient(135deg,var(--leaf),var(--petal))}
 .avatar{width:70px;height:70px;border:3px solid var(--surface);margin:-35px auto 6px;position:relative;font-size:22px}
-.profileCard p{font-size:14px;opacity:.82;padding:0 14px;text-align:center}
 .photoControls{display:flex;gap:6px;flex-wrap:wrap}
 .photoControls>*{flex:1;text-align:center;padding:10px;font-size:13px}
 @media(max-width:355px){#composer:focus-within :is(#gallery,#camera){display:none}}

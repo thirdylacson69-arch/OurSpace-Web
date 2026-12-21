@@ -45,7 +45,7 @@ export function workspace({$,portrait,pictures,describe,gallery,session,handlers
  $('findMessage').onclick=()=>{collapse();$('toolsbar').hidden=false;$('search').focus()};
  $('endSearch').onclick=()=>{$('toolsbar').hidden=true;$('search').value='';$('search').oninput()};
  $('unpinView').onclick=()=>$('pins').click();
- for(const id of ['account','contact','custom']){
+ for(const id of ['account','custom']){
   $(id).onclick=()=>{collapse();handlers[id]()};
  }
  for(const id of ['pins','lockchat','spin','menu'])$(id).addEventListener('click',collapse);
