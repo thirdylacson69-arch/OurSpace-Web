@@ -13,6 +13,25 @@ function build({D,ref,auth,uid,peer,notice,done,db}){
  const watch=(path,handler,group=off)=>group.push(D.onValue(typeof path==='string'?ref(path):path,s=>handler(s.val()),()=>notice('Access denied. Check Firebase permissions.')));
  const location=tracker(auth,peer);
  let rtc,callOff=[],serial=0,onProfile,style={},wallpaper={},presence={};
+ const browserSession=crypto.randomUUID();
+ function connectPresence(){
+  const root=ref('couplePresence/'+uid);
+  let timer,closed=false;
+  function pulse(){
+   clearTimeout(timer);
+   if(closed)return;
+   const visible=!document.hidden;
+   const values={[browserSession]:visible?{updatedAt:stamp()}:null,'lastSeen/updatedAt':stamp()};
+   D.update(root,values).catch(()=>{if(!closed&&visible)console.warn('OurSpace presence sync failed')});
+   if(visible)timer=setTimeout(pulse,25000);
+  }
+  document.addEventListener('visibilitychange',pulse);
+  pulse();
+  off.push(()=>{
+   closed=true;clearTimeout(timer);document.removeEventListener('visibilitychange',pulse);
+   D.update(root,{[browserSession]:null,'lastSeen/updatedAt':stamp()}).catch(()=>{});
+  });
+ }
  const vault=privateSession(auth,D,()=>D.expired?.());
  function channels(){
   serial++;
@@ -54,7 +73,7 @@ function build({D,ref,auth,uid,peer,notice,done,db}){
    watch('couplePresence/'+peer,v=>{presence=v||{};onProfile()});
    for(const id of [peer,uid])watch('senderBubbleStyles/'+id,v=>{style[id]=Number(v)||0;onProfile()});
    watch('coupleChatBackground/current',v=>{wallpaper=v||{};onProfile()});
-   channels();
+   channels();connectPresence();
   },
   seen(ids){
    const changes={};

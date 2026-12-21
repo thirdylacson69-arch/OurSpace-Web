@@ -3,7 +3,7 @@ import {access} from './local.js?v=210';
 import {challenge,request,waitForApproval,storedSession} from './integration/opaque-client.mjs?v=214';
 import {database} from './integration/opaque-database.mjs?v=214';
 import {qrCanvas} from './integration/qr-render.mjs?v=210';
-import {linked} from './online.js?v=214';
+import {linked} from './online.js?v=215';
 import {filePacket} from './media.js?v=214';
 const $=id=>document.getElementById(id);
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
@@ -41,13 +41,28 @@ function clearViewer(){
  for(const player of $('body').querySelectorAll('video,audio'))player.pause();
 }
 $('sheet').addEventListener('close',clearViewer);
-let wallKey;
+let wallKey,activityTimer;
+function activity(presence){
+ const sessions=Object.entries(presence||{}).filter(([key])=>key!=='lastSeen').map(([,p])=>Number(p?.updatedAt)||0);
+ const latest=Math.max(0,...sessions),last=Math.max(latest,Number(presence?.lastSeen?.updatedAt)||0);
+ const active=latest>0&&Math.abs(Date.now()-latest)<60000;
+ const minutes=Math.max(1,Math.floor((Date.now()-last)/60000));
+ const ago=minutes<60?minutes+' min':minutes<1440?Math.floor(minutes/60)+' hr':Math.floor(minutes/1440)+' d';
+ return {active,label:active?'Active now':last?'Last seen '+ago+' ago':'Activity unavailable'};
+}
+function updateActivity(){
+ clearTimeout(activityTimer);
+ const {active,label}=activity(cloud?.appearance().presence);
+ $('avatar').classList.toggle('online',active);
+ $('avatar').title=cloud?label:'Profiles';
+ if(cloud)activityTimer=setTimeout(updateActivity,15000);
+}
+
 function refreshProfile(){
- const {wallpaper,presence}=cloud?.appearance()||{};
+ const {wallpaper}=cloud?.appearance()||{};
  const image=wallpaper?.mode==='custom'?wallpaper.image:'';
  if(image!==wallKey){wallKey=image;portrait($('wall'),{cover:image},true)}
- const active=Object.values(presence||{}).some(p=>p?.updatedAt>Date.now()-65000);
- $('avatar').classList.toggle('online',active);
+ updateActivity();
 
  const peer=cloud?.profiles()[1]||{};
  portrait($('avatar'),peer);
@@ -450,7 +465,7 @@ $('menu').onclick=()=>{
   panel('OurSpace',el('strong','Appearance'),modes,cloud?btn('Profiles',profiles):btn('Local files',album),...(cloud?[btn('Chat appearance',customize),btn(cloud.locked?'Locked media & files':'Shared media & files',showGallery),btn(cloud.locked?'Lock & exit':'Locked chat',()=>{close();$('lockchat').click()})]:[]),...(cloud?[btn('Load older messages',()=>{close();cloud.older()}),btn('Partner location',locationPanel)]:[]),cloud?btn('Sign out',async()=>{await cloud.logout();close();switchMode(null);await startLogin()}):btn('Connect OurSpace',()=>{close();return startLogin()}),el('small',cloud?'Sign out before leaving a shared device. Online messages are separate from local messages.':'Local messages and attachments are visible to anyone using this browser profile.'));
 };
 for(const id of ['audio','video'])$(id).onclick=guard(()=>cloud.start(id==='video'));
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=214',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=215',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
 const chat=document.querySelector('main');
 function route(hash){history.replaceState(null,'','#'+hash)}
 function showChat(){
@@ -486,6 +501,7 @@ function profiles(){
   name.placeholder='Nickname';name.maxLength=40;name.value=me.nickname||'';
   bio.placeholder='Bio';bio.value=me.motto||'';bio.maxLength=160;
   const hero=profileCard(peer),self=profileCard(me),changes={};
+  hero.append(el('small',activity(cloud.appearance().presence).label));
   const pick=kind=>{
    const input=el('input');input.type='file';input.accept='image/jpeg,image/png,image/webp';
    input.onchange=guard(async()=>{if(input.files[0]){
