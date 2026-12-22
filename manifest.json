@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "HAMSTAH",
-  "short_name": "HAMSTAH",
-  "description": "HAMSTAH messages, calls and shared moments",
+  "name": "hamstah",
+  "short_name": "hamstah",
+  "description": "hamstah messages, calls and shared moments",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
