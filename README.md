@@ -1,2 +1,2 @@
-# OurSpace Web
-Browser edition of OurSpace without Study, Notes or Schedule. Choose Connect OurSpace to pair from your phone or use the existing email sign-in. Compare codes before approval. Sign out on shared devices. Camera pairing is in beta and needs a compatible Android build. See integration/README.md for limitations and tests. The browser does not provide Android background services or boot recovery.
+# HAMSTAH Web
+HAMSTAH is the browser edition of OurSpace without Study, Notes or Schedule. Choose Connect HAMSTAH to pair from your phone or use the existing email sign-in. Compare codes before approval. Sign out on shared devices. Camera pairing is in beta and needs a compatible Android build. See integration/README.md for limitations and tests. The browser does not provide Android background services or boot recovery.

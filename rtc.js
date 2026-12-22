@@ -62,7 +62,7 @@ function separate(privateChat){
   }
   if(child){
    const doc=child.document;
-   doc.title='OurSpace · Call';
+   doc.title='HAMSTAH · Call';
    for(const link of document.querySelectorAll('link[rel="stylesheet"],link[rel="icon"]')){
     const clone=link.cloneNode(true);clone.href=link.href;doc.head.append(clone);
    }
@@ -111,7 +111,7 @@ function recap(video,seconds,react){
   }
   wave.append(group);if(side<0)wave.append(element('b','♥'));
  }
- box.append(element('small','OURSPACE'),wave,element('div',(video?'Video':'Voice')+' call ended'),
+ box.append(element('small','HAMSTAH'),wave,element('div',(video?'Video':'Voice')+' call ended'),
   element('time',[Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(two).join(':')),element('span','Time together'));
  if(react){
   const card=element('section'),grid=element('div');

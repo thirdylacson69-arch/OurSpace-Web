@@ -134,7 +134,7 @@ export function showMoments({parts,index,grouped,m,session,valid,portrait,camera
   const part=parts[i],read=()=>part.file?session.download(m).then(r=>r.blob):session.asset(m,i,preview);
   return !preview&&part.type==='image'?cachedPhoto(session,m,part,i,read):read();
  };
- const fileName=(i,b)=>edits.has(i)?'OurSpace-edit-'+(i+1)+'.jpg':parts[i].file?.name||'OurSpace-'+m.id+'-'+(i+1)+'.'+(b.type.split('/')[1]?.replace(/[^a-z0-9]/gi,'')||(parts[i].type==='video'?'mp4':'jpg'));
+ const fileName=(i,b)=>edits.has(i)?'HAMSTAH-edit-'+(i+1)+'.jpg':parts[i].file?.name||'HAMSTAH-'+m.id+'-'+(i+1)+'.'+(b.type.split('/')[1]?.replace(/[^a-z0-9]/gi,'')||(parts[i].type==='video'?'mp4':'jpg'));
  function reset(){
   generation++;controller?.abort();controller=new AbortController();
   if(media?.tagName==='VIDEO'){media.pause();media.removeAttribute('src');media.load()}

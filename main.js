@@ -1,4 +1,4 @@
-import {showMoments,clearPhotoCache} from './moments.js?v=238';
+import {showMoments,clearPhotoCache} from './moments.js?v=246';
 import {memories} from './memories.js?v=223';
 import {captures} from './capture.js?v=218';
 import {manilaDay,elapsed} from './clock.js?v=217';
@@ -8,7 +8,7 @@ import {access} from './local.js?v=210';
 import {challenge,request,waitForApproval,storedSession,validSessionToken} from './integration/opaque-client.mjs?v=242';
 import {database} from './integration/opaque-database.mjs?v=242';
 import {qrCanvas} from './integration/qr-render.mjs?v=210';
-import {linked} from './online.js?v=244';
+import {linked} from './online.js?v=246';
 import {filePacket} from './media.js?v=214';
 const callNodes=new Map(Array.from(document.querySelectorAll('#call,#call [id]'),el=>[el.id,el]));
 const $=id=>callNodes.get(id)||document.getElementById(id);
@@ -261,7 +261,7 @@ async function openMedia(m,index,overview=false){
   media.controls=true;media.playsInline=true;
   media.onerror=()=>hold.replaceChildren(el('p','Preview unavailable on this browser.'));
   media.src=viewerURL;hold.replaceChildren(media);
-  const save=el('a','Save');save.download=part.file?.name||'OurSpace-'+m.id+'-'+index+'.'+(blob.type.split('/')[1]?.replace(/[^a-z0-9]/gi,'')||'bin');save.href=viewerURL;bar.append(save);
+  const save=el('a','Save');save.download=part.file?.name||'HAMSTAH-'+m.id+'-'+index+'.'+(blob.type.split('/')[1]?.replace(/[^a-z0-9]/gi,'')||'bin');save.href=viewerURL;bar.append(save);
  }catch{if(seq===viewSequence)hold.replaceChildren(btn('Could not open. Retry',()=>openMedia(m,index)))}
 }
 
@@ -604,7 +604,7 @@ function render(bottom=false){
   if(!list.childNodes.length){
     const box=el('div',null,'welcome'),img=el('img');img.src='art/00.webp';img.alt='';
     box.append(img,el('h1',q||onlyPins?'No matches':cloud?'Your conversation':'Your space for two'),el('p',q||onlyPins?'Try another search or turn off Pins.':cloud?'Send a message to get started.':'Local mode saves messages on this browser. Sign in to chat with your partner.'));
-    if(!cloud&&!q&&!onlyPins)box.append(btn('Connect OurSpace',startLogin,'go'));
+    if(!cloud&&!q&&!onlyPins)box.append(btn('Connect HAMSTAH',startLogin,'go'));
     list.append(box);
   }
   feed.replaceChildren(list);updateSelection();layout.draw(rows,onlyPins);sideMedia?.refresh();feed.scrollTop=!selection&&(bottom||atEnd)?feed.scrollHeight:top;
@@ -984,7 +984,7 @@ function emailLogin(){
    if(session.verificationRequired){
     if(typeof session.challenge!=='string'||!session.uid||!Number.isFinite(session.expires))throw Error('Verification unavailable. Try again.');
     pending=session;password.value='';
-    form.replaceChildren(el('h2','Check your email'),el('p','Enter the six-digit code sent to your OurSpace email. It expires in 5 minutes.'),field('Verification code',code),verify,msg,restart,qr);
+    form.replaceChildren(el('h2','Check your email'),el('p','Enter the six-digit code sent to your email. It expires in 5 minutes.'),field('Verification code',code),verify,msg,restart,qr);
     msg.textContent='Code sent. Check your inbox or spam.';code.disabled=false;code.focus();return;
    }
    await enterLinked(session);
@@ -1085,7 +1085,7 @@ async function accountPage(kind,logout){
   if(devices){
    status.textContent=data.devices.length+' linked web sessions';
    for(const d of data.devices.sort((a,b)=>Number(b.current)-Number(a.current)||b.createdAt-a.createdAt)){
-    const c=card(d.label,d.current?'This browser':'Linked browser');
+    const c=card(d.label==='OurSpace Web'?'HAMSTAH Web':d.label,d.current?'This browser':'Linked browser');
     for(const t of [d.device,d.area,d.ip?'IP · '+d.ip:'','Linked · '+time(d.createdAt),'Expires · '+time(d.expires)])if(t)c.append(el('small',t));
     const remove=btn(d.current?'Log out':'Unlink device',()=>{
      const choice=el('div',null,'row');
@@ -1142,11 +1142,11 @@ function preferences(){
 $('menu').onclick=()=>{
   if(cloud)return preferences();
   const modes=el('div',null,'row modes');for(const t of ['Light','Dark','OLED'])modes.append(btn(t,()=>{theme(t);$('menu').click()},document.documentElement.dataset.mode===t?'go':''));
-  panel('Settings',el('strong','Appearance'),modes,cloud?btn('Edit profile',profiles):btn('Local files',album),...(cloud?[btn(cloud.locked?'Locked media & files':'Shared media & files',showGallery),btn(cloud.locked?'Lock & exit':'Locked chat',()=>{close();$('lockchat').click()})]:[]),cloud?btn('Sign out',async()=>{await cloud.logout();close();switchMode(null);await startLogin()}):btn('Connect OurSpace',()=>{close();return startLogin()}),el('small',cloud?'Sign out before leaving a shared device. Online messages are separate from local messages.':'Local messages and attachments are visible to anyone using this browser profile.'));
+  panel('Settings',el('strong','Appearance'),modes,cloud?btn('Edit profile',profiles):btn('Local files',album),...(cloud?[btn(cloud.locked?'Locked media & files':'Shared media & files',showGallery),btn(cloud.locked?'Lock & exit':'Locked chat',()=>{close();$('lockchat').click()})]:[]),cloud?btn('Sign out',async()=>{await cloud.logout();close();switchMode(null);await startLogin()}):btn('Connect HAMSTAH',()=>{close();return startLogin()}),el('small',cloud?'Sign out before leaving a shared device. Online messages are separate from local messages.':'Local messages and attachments are visible to anyone using this browser profile.'));
 };
 $('video').onclick=guard(()=>cloud.start(true));
 $('video').oncontextmenu=e=>{e.preventDefault();if(cloud)panel('Call',btn('Voice call',()=>{close();return cloud.start(false)}),btn('Video call',()=>{close();return cloud.start(true)}))};
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=245',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=246',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
 const chat=document.querySelector('main');
 function route(hash){history.replaceState(null,'','#'+hash)}
 function showChat(){
@@ -1172,7 +1172,7 @@ function counter(){
  const date=localStorage.getItem(dateKey())||cloud.anniversary;
  const value=elapsed(date,manilaDay());
  $('holiday')?.toggleAttribute('hidden',new Date().getMonth()!==11||!!cloud?.locked);
- $('days').textContent=value?.days?'♡ '+String(value.days).replace(/^♡\s*/,''):'OurSpace';
+ $('days').textContent=value?.days?'♡ '+String(value.days).replace(/^♡\s*/,''):'HAMSTAH';
  $('period').textContent=value?.period||'Set your anniversary';
  $('since').textContent=value?.since||'Choose date';
  clockTimer=setTimeout(counter,30000);

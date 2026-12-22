@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "OurSpace",
-  "short_name": "OurSpace",
-  "description": "OurSpace messages, calls and shared moments",
+  "name": "HAMSTAH",
+  "short_name": "HAMSTAH",
+  "description": "HAMSTAH messages, calls and shared moments",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
