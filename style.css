@@ -54,7 +54,7 @@ audio{max-width:100%}article p{margin:0}
 #card button{background:none;color:var(--bloom);display:block;margin:auto}
 #card button:hover{background:#9772ec12}
 
-#qrbox canvas{width:min(100%,238px);height:auto;border-radius:16px;display:block;margin:auto;background:white;image-rendering:pixelated}
+#qrbox canvas{width:min(100%,256px);height:auto;border-radius:16px;display:block;margin:auto;background:white;image-rendering:pixelated}
 #qrbox strong{display:block;font-size:20px;letter-spacing:5px;margin:8px auto 0}
 #qrbox{display:grid;overflow:hidden;isolation:isolate}
 .qrFrame{grid-area:1/1;min-width:0;background:var(--paper)}
@@ -84,7 +84,7 @@ audio{max-width:100%}article p{margin:0}
 #composer svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #composer button{display:grid;place-items:center;color:var(--pink);background:transparent}
 
-@media(max-height:760px){.photos{height:82px;scale:.72}#qrbox canvas{width:min(100%,194px)}}
+@media(max-height:760px){.photos{height:82px;scale:.72}#qrbox canvas{width:min(100%,220px)}}
 @media(max-width:560px){#sheet{width:100%;max-width:100%;margin:auto auto 0;border-radius:24px 24px 0 0;padding-bottom:env(safe-area-inset-bottom)}}
 
 

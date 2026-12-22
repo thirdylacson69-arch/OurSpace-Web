@@ -1264,11 +1264,11 @@ export function qrCanvas(payload,canvas,logo){
  if(logo){
   const image=new Image();
   image.onload=()=>{
-   const mid=canvas.width/2,side=11*scale;
+   const mid=canvas.width/2,side=13*scale;
    c.save();
-   c.beginPath();c.arc(mid,mid,side/2+scale,0,2*Math.PI);
+   c.beginPath();c.rect(mid-side/2-scale,mid-side/2-scale,side+2*scale,side+2*scale);
    c.fillStyle='#ffffff';c.fill();
-   c.beginPath();c.arc(mid,mid,side/2,0,2*Math.PI);c.clip();
+   c.beginPath();c.rect(mid-side/2,mid-side/2,side,side);c.clip();
    c.drawImage(image,mid-side/2,mid-side/2,side,side);
    c.restore();
   };
