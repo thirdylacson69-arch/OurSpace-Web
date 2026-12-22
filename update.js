@@ -1,6 +1,6 @@
 async function refresh(){
  if('serviceWorker' in navigator){
-  const r=await navigator.serviceWorker.register('./sw.js?v=249',{updateViaCache:'none'});
+  const r=await navigator.serviceWorker.register('./sw.js?v=250',{updateViaCache:'none'});
   const w=r.installing||r.waiting||r.active;
   if(!w)throw Error();
   await new Promise((resolve,reject)=>{
@@ -13,6 +13,6 @@ async function refresh(){
     w.addEventListener('statechange',check);check();
   });
  }
- location.replace('./index.html?v=249');
+ location.replace('./index.html?v=250');
 }
 refresh().catch(()=>document.querySelector('p').textContent='The update could not finish. Check your connection and refresh this page.');

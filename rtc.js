@@ -321,7 +321,7 @@ export function calls({D,ref,uid,peer,watch,notice,turn,alertPhone,channel='call
       await patch(s,{offer:JSON.stringify(s.pc.localDescription)});
       if(active!==s)return;
       ready(s);
-      alertPhone(s.id,'ring').catch(()=>{if(active===s&&!s.answered)$('state').textContent='Open OurSpace on the receiving phone. Push unavailable.'});
+      alertPhone(s.id,'ring').catch(()=>{if(active===s&&!s.answered)$('state').textContent='Open Hamstah on the receiving phone. Push unavailable.'});
     }catch(e){fail(s,e)}
   }
   async function sync(s,v){

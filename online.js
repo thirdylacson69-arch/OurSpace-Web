@@ -1,5 +1,5 @@
 import {tracker} from './location.js?v=213';
-import {calls} from './rtc.js?v=249';
+import {calls} from './rtc.js?v=250';
 import {privateSession} from './private.js?v=214';
 import {prepareMessage} from './send.js?v=218';
 import {worker,BASE,ARCHIVE,uploadFile,downloadFile,filePacket} from './media.js?v=214';
@@ -21,7 +21,7 @@ function build({D,ref,auth,uid,peer,notice,done,db}){
    if(closed)return;
    const visible=!document.hidden;
    const values={[browserSession]:visible?{updatedAt:stamp()}:null,'lastSeen/updatedAt':stamp()};
-   D.update(root,values).catch(()=>{if(!closed&&visible)console.warn('OurSpace presence sync failed')});
+   D.update(root,values).catch(()=>{if(!closed&&visible)console.warn('Hamstah presence sync failed')});
    if(visible)timer=setTimeout(pulse,25000);
   }
   document.addEventListener('visibilitychange',pulse);
