@@ -7,7 +7,7 @@ import {pictures,portrait,previews} from './photos.js?v=224';
 import {access} from './local.js?v=210';
 import {challenge,request,waitForApproval,storedSession,validSessionToken} from './integration/opaque-client.mjs?v=242';
 import {database} from './integration/opaque-database.mjs?v=242';
-import {qrCanvas} from './integration/qr-render.mjs?v=210';
+import {qrCanvas} from './integration/qr-render.mjs?v=251';
 import {linked} from './online.js?v=250';
 import {filePacket} from './media.js?v=214';
 const callNodes=new Map(Array.from(document.querySelectorAll('#call,#call [id]'),el=>[el.id,el]));
@@ -872,7 +872,7 @@ async function login(){
  const ctl=pending=new AbortController(),pair=await challenge();
  if(ctl.signal.aborted)return;
  const frame=el('div',null,'qrFrame'),canvas=el('canvas'),box=$('qrbox');
- qrCanvas(pair.payload,canvas);
+ qrCanvas(pair.payload,canvas,'./ourspace-192.png');
  frame.append(canvas,el('strong',pair.code));
  const old=box.lastElementChild;
  box.replaceChildren(frame);
@@ -1146,7 +1146,7 @@ $('menu').onclick=()=>{
 };
 $('video').onclick=guard(()=>cloud.start(true));
 $('video').oncontextmenu=e=>{e.preventDefault();if(cloud)panel('Call',btn('Voice call',()=>{close();return cloud.start(false)}),btn('Video call',()=>{close();return cloud.start(true)}))};
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=250',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=251',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
 const chat=document.querySelector('main');
 function route(hash){history.replaceState(null,'','#'+hash)}
 function showChat(){

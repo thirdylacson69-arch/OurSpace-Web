@@ -1256,10 +1256,23 @@ module.exports = QRCode;
 
 };
 function req(name){if(!cache[name]){const m={exports:{}};cache[name]=m;modules[name](m,m.exports,req)}return cache[name].exports}
-export function qrCanvas(payload,canvas){
- const QRCode=req('./index'),q=new QRCode(-1,req('./QRErrorCorrectLevel').M);q.addData(payload);q.make();
+export function qrCanvas(payload,canvas,logo){
+ const QRCode=req('./index'),q=new QRCode(-1,req('./QRErrorCorrectLevel').H);q.addData(payload);q.make();
  const n=q.getModuleCount(),scale=6,quiet=4;canvas.width=canvas.height=(n+quiet*2)*scale;
  const c=canvas.getContext('2d');c.fillStyle='#ffffff';c.fillRect(0,0,canvas.width,canvas.height);c.fillStyle='#111111';
  for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(q.isDark(y,x))c.fillRect((x+quiet)*scale,(y+quiet)*scale,scale,scale);
+ if(logo){
+  const image=new Image();
+  image.onload=()=>{
+   const mid=canvas.width/2,side=11*scale;
+   c.save();
+   c.beginPath();c.arc(mid,mid,side/2+scale,0,2*Math.PI);
+   c.fillStyle='#ffffff';c.fill();
+   c.beginPath();c.arc(mid,mid,side/2,0,2*Math.PI);c.clip();
+   c.drawImage(image,mid-side/2,mid-side/2,side,side);
+   c.restore();
+  };
+  image.src=logo;
+ }
  return canvas;
 }
