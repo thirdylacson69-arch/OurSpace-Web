@@ -28,7 +28,6 @@ export function workspace({$,portrait,pictures,describe,gallery,session,handlers
  $('chatQuick').onclick=()=>$('regular').click();
  $('quickLock').onclick=()=>$('lockchat').click();
  $('cloudDrive').onclick=()=>{collapse();handlers.cloud()};
- $('cloudDrive').onclick=()=>{collapse();handlers.cloud()};
  $('messageNow').onclick=()=>{collapse();$('endSearch').click();if(!$('unpinView').hidden)$('pins').click();$('draft').focus()};
  document.addEventListener('keydown',e=>{
   if(root.hidden||$('sheet').open||$('call').open||e.key!=='Escape')return;
