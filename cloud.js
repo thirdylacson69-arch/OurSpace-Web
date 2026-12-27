@@ -19,7 +19,41 @@ export function showCloud({session,request,isCurrent=()=>true}){
  hero.append(elx('span','cloudHeroLabel','Your shared space'),used,quota,meter);meter.append(fill);
  search.type='search';search.placeholder='Search your photos, videos and files';search.setAttribute('aria-label','Search cloud files');toolbar.append(search);
  for(const [key,label] of [['all','All'],['photo','Photos'],['video','Videos'],['audio','Audio'],['file','Files']]){const b=btn(label,()=>{filter=key;draw()},'cloudFilter');b.dataset.filter=key;filters.append(b)}
- body.append(hero,toolbar,filters,status,grid);
+  const setup=elx('details'),summary=elx('summary','','iPhone Backup · Shortcuts');
+ setup.style.cssText='padding:10px;line-height:1.5;font-size:14px;overflow-wrap:anywhere';
+ summary.style.cursor='pointer';
+ const keyField=elx('textarea'),note=elx('p');
+ keyField.readOnly=true;keyField.hidden=true;keyField.rows=3;keyField.style.width='100%';
+ keyField.setAttribute('aria-label','Private Authorization header');
+ keyField.onclick=()=>keyField.select();
+ const manage=async method=>{
+  if(!confirm(method==='POST'?'Create a private upload key? This replaces the previous key for this account.':'Stop all Shortcut uploads for this account?'))return;
+  create.disabled=revoke.disabled=true;keyField.hidden=true;keyField.value='';
+  try{
+   const r=await call(method,'/shortcut-key');
+   if(!r.ok)throw Error();
+   const data=await r.json();
+   if(!live())return;
+   if(method==='POST'){
+    keyField.value='Bearer '+data.key;keyField.hidden=false;
+    note.textContent='Copy this entire value into Authorization. It is shown only here. Anyone with it can upload until revoked. Never share the configured Shortcut.';
+   }else note.textContent='Key revoked. Existing files are unchanged.';
+  }catch{note.textContent='Could not update key. Check your connection and sign in again.'}
+  finally{create.disabled=revoke.disabled=false}
+ };
+ const create=btn('Create key',()=>manage('POST'),'cloudPrimary'),revoke=btn('Revoke key',()=>manage('DELETE'),'cloudDanger');
+ setup.ontoggle=()=>{if(!setup.open){keyField.hidden=true;keyField.value='';note.textContent=''}};
+ setup.append(summary,elx('p','','Upload only · 24 MB per file. Use Upload files for larger videos. One key per account, valid until replaced or revoked.'),create,revoke,note,keyField);
+ for(const line of [
+ '1. In Shortcuts, create Hamstah Backup. Add Find Photos. Filter Date Taken in the last 3 days and File Size below 24 MB. Start with a limit of 1 for testing.',
+ '2. Add Repeat with Each. Inside it, use Get Name on Repeat Item. Include the file extension (e.g. IMG_0001.MOV).',
+ '3. Add Get Contents of URL inside Repeat. Method POST, Request Body File → Repeat Item. Use this URL:',
+ 'https://hamstah-drive.thirdylacson69.workers.dev/shortcut',
+ '4. Headers: Authorization = entire private value above, X-Filename = Name. Check the response for uploaded or duplicate. Other results need a retry.',
+ '5. Run unlocked, allow Photos and network access, verify the file in Cloud, then remove the test limit. Automation → Charger → Is Connected → Run Immediately → Hamstah Backup.',
+ 'Only recent captures are selected. Runs can use mobile data or stop early. Check Cloud before deleting originals.'
+ ])setup.append(elx('p','',line));
+ body.append(hero,setup,toolbar,filters,status,grid);
  const actions=elx('footer','cloudActions'),add=btn('＋  Upload files',()=>upload.click(),'cloudPrimary'),refresh=btn('↻',load,'cloudRefresh');refresh.setAttribute('aria-label','Refresh files');actions.append(add,refresh,upload);shell.append(head,body,actions);dialog.append(shell);
  function usage(){used.textContent=fmt(files.reduce((n,f)=>n+(f.size||0),0))+' used';quota.textContent=fmt(available)+' available · one shared pool, separate private accounts';fill.style.width=(capacity?Math.min(100,Math.max(0,1-available/capacity)*100):0)+'%'}
  function draw(){grid.replaceChildren();for(const b of filters.children)b.setAttribute('aria-pressed',String(b.dataset.filter===filter));const q=search.value.trim().toLowerCase(),items=files.filter(f=>(filter==='all'||kind(f.name)===filter)&&String(f.name||'').toLowerCase().includes(q)).sort((a,b)=>(b.taken||b.modified||b.stamp||0)-(a.taken||a.modified||a.stamp||0));if(!items.length){const empty=elx('div','cloudEmpty');empty.append(elx('span','','☁'),elx('b','',files.length?'No matching files':'Your cloud is ready'),elx('small','',files.length?'Try another filter or search.':'Upload an original photo, video or document to get started.'));grid.append(empty);return}let group='';for(const f of items){const d=f.taken||f.modified||f.stamp||0,label=d?new Date(d).toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'}):'Date unavailable';if(label!==group){group=label;grid.append(elx('h3','cloudDay',label))}const k=kind(f.name),card=btn('',()=>details(f),'cloudCard'),tile=elx('span','cloudTile cloud-'+k,({photo:'▧',video:'▷',audio:'♫',file:'▤'})[k]),meta=elx('span','cloudMeta');meta.append(elx('b','',f.name||'Untitled file'),elx('small','',fmt(f.size)+' · '+(f.taken?'Taken':f.modified?'Modified':'Uploaded')));card.append(tile,meta,elx('span','cloudMore','···'));grid.append(card)}}
