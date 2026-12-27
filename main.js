@@ -1,4 +1,5 @@
 import {showMoments,clearPhotoCache} from './moments.js?v=252';
+import {showCloud} from './cloud.js?v=253';
 import {memories} from './memories.js?v=223';
 import {captures} from './capture.js?v=218';
 import {manilaDay,elapsed} from './clock.js?v=217';
@@ -66,7 +67,7 @@ new MutationObserver(()=>{
 }).observe($('recents'),{childList:true});
 const layout=workspace({$,portrait,pictures,describe,gallery,session:()=>cloud,handlers:{
  regular(){if(cloud?.locked)exitPrivate();else{$('search').value='';syncComposer();onlyPins=false;render(true)}},
- account:profiles,custom:customize,mediaBtn:showGallery
+ account:profiles,custom:customize,mediaBtn:showGallery,cloud:()=>{const owner=cloud;if(!owner?.driveFetch){notice('Sign in to open Hamstah Cloud.');return}showCloud({session:owner,request:owner.driveFetch,isCurrent:()=>cloud===owner})}
 }});
 let viewerURL='',viewSequence=0,closeMoments;
 function clearViewer(){
@@ -933,6 +934,13 @@ async function enterLinked({token,uid,peer,anniversary}){
    return r;
  }};
  session=linked({D,ref,auth,uid,peer,notice,done:()=>finish(false)});
+ const activeCloud=session;
+ session.driveFetch=async(method,path='',body,signal)=>{
+  if(closed||cloud!==activeCloud)throw Error('Your linked session ended.');
+  const headers={Authorization:'Bearer '+token,'X-Account':uid};
+  if(body!==undefined)headers['Content-Type']=(body instanceof Blob||body instanceof ArrayBuffer||ArrayBuffer.isView(body))?'application/octet-stream':'application/json';
+  return fetch('https://hamstah-drive.thirdylacson69.workers.dev/web/files'+path,{method,headers,body,signal,cache:'no-store',redirect:'error'});
+ };
  session.account=async(action,data={})=>(await auth.link('/account/'+action,JSON.stringify(data))).json();
  session.anniversary=anniversary;cancelQR();close();switchMode(session);
  session.listen(data=>{if(cloud===session){rows=data;render()}},()=>{if(cloud===session)refreshProfile()},()=>{if(cloud===session)exitPrivate()});

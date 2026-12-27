@@ -1240,3 +1240,35 @@ body:has(#relock:not([hidden])) #feed .replyQuote.originalMine{background:#ff514
 .selecting #feed .replyContext{pointer-events:none}
 #feed .replyTarget{outline:2px solid var(--brand);outline-offset:3px}
 @media(max-width:590px){#feed .replyContext{max-width:85%}}
+
+/* Hamstah Cloud — responsive private drive */
+dialog.cloudDialog{width:min(980px,96vw);max-width:none;max-height:min(94dvh,920px);padding:0;border-radius:28px;background:var(--bg);color:var(--ink);overflow:hidden}
+dialog.cloudDialog::backdrop{background:#10151b99;backdrop-filter:blur(8px)}
+.cloudShell{display:flex;flex-direction:column;max-height:min(94dvh,920px);min-height:min(680px,88dvh);background:var(--bg)}
+.cloudHead{display:flex;align-items:center;justify-content:space-between;padding:18px 24px;background:var(--surface);border-bottom:1px solid var(--line)}
+.cloudTitle h2{margin:0;font:700 24px/1.2 system-ui;letter-spacing:-.7px}.cloudEyebrow{font-size:10px;letter-spacing:1.8px;font-weight:800;color:var(--accent)}
+.cloudClose{width:42px;height:42px;border-radius:50%;font-size:24px;padding:0;background:var(--soft)}
+.cloudBody{padding:22px 24px;overflow:auto;overscroll-behavior:contain;flex:1}
+.cloudHero{position:relative;display:flex;flex-direction:column;gap:9px;padding:22px 24px;border-radius:24px;color:white;background:linear-gradient(125deg,#254d78,#6552b5 56%,#b26e9c);box-shadow:0 12px 32px #27365c22}
+.cloudHeroLabel{font-size:13px;color:#f0eaff}.cloudUsed{font-size:30px;letter-spacing:-1px}.cloudQuota{font-size:12px;color:#f1eaff}
+.cloudMeter{height:8px;border-radius:20px;background:#ffffff44;overflow:hidden}.cloudMeter i{display:block;height:100%;width:0;border-radius:20px;background:#a6f2d9;transition:width .25s}
+.cloudToolbar{display:flex;margin:20px 0 12px}.cloudSearch{background:var(--soft);border-radius:16px;padding:12px 16px;color:var(--ink)}
+.cloudFilters{display:flex;gap:8px;overflow:auto;padding:2px 0 12px;background:transparent}
+.cloudFilter{flex:none;background:var(--soft);color:var(--ink);border-radius:24px;padding:9px 17px}.cloudFilter[aria-pressed=true]{background:var(--accent);color:var(--on)}
+.cloudStatus{min-height:22px;margin:4px 0 12px;color:var(--muted);font-size:12px}
+.cloudGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+.cloudDay{grid-column:1/-1;margin:15px 2px 1px;font-size:14px;color:var(--ink)}
+.cloudCard{display:flex;align-items:center;gap:12px;text-align:left;padding:12px;border-radius:17px;background:var(--surface);border:1px solid var(--line);min-width:0;box-shadow:0 3px 14px #00000007}
+.cloudTile{width:48px;height:48px;display:grid;place-items:center;flex:none;border-radius:14px;background:#e4eaf8;color:#435ca3;font-size:25px}
+.cloud-photo{background:#e0f2eb;color:#167c66}.cloud-video{background:#fbe6ed;color:#b04f78}.cloud-audio{background:#eee8ff;color:#7450b7}.cloud-file{background:#e4eaf8;color:#435ca3}
+.cloudMeta{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}.cloudMeta b{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cloudMeta small{font-size:11px;color:var(--muted)}
+.cloudMore{font-size:18px;color:var(--muted)}
+.cloudEmpty{grid-column:1/-1;display:grid;place-items:center;text-align:center;gap:10px;padding:55px 18px;color:var(--muted)}.cloudEmpty span{font-size:42px;color:var(--accent)}.cloudEmpty b{font-size:17px;color:var(--ink)}
+.cloudActions{display:flex;gap:10px;padding:14px 20px max(14px,env(safe-area-inset-bottom));background:var(--surface);border-top:1px solid var(--line)}
+.cloudActions button{min-height:48px;border-radius:16px}.cloudPrimary{background:var(--accent);color:var(--on)}.cloudRefresh{width:48px;padding:0;font-size:22px}.cloudActions .cloudPrimary{flex:1}
+.cloudDetail,.cloudPreview{position:absolute;inset:0;z-index:3;background:var(--bg);display:flex;flex-direction:column;gap:18px;padding:22px;overflow:auto}
+.cloudDetailHead{display:flex;align-items:center;gap:12px;background:transparent;padding:0}.cloudDetailHead b{flex:1;overflow-wrap:anywhere}.cloudDetailHead button{background:var(--soft)}
+.cloudFileInfo{display:grid;gap:10px;padding:16px;border-radius:18px;background:var(--surface);font-size:13px}
+.cloudDetailActions{display:grid;gap:10px}.cloudDetailActions button{min-height:48px;border-radius:16px}.cloudDanger{background:#fae4e7;color:#a42c40}
+.cloudPreview{background:#08090d;color:white;align-items:center;justify-content:center}.cloudPreview>button{align-self:flex-end;background:#ffffff24;color:white}.cloudPreview img,.cloudPreview video,.cloudPreview audio{max-width:100%;max-height:78dvh;object-fit:contain}
+@media(max-width:650px){dialog.cloudDialog{inset:0;margin:0;width:100%;height:100dvh;max-height:100dvh;border-radius:0}.cloudShell{height:100dvh;max-height:100dvh;min-height:0}.cloudHead{padding:calc(env(safe-area-inset-top) + 12px) 17px 12px}.cloudBody{padding:15px}.cloudGrid{grid-template-columns:1fr 1fr;gap:8px}.cloudCard{padding:9px;gap:8px}.cloudTile{width:40px;height:40px}.cloudMeta b{font-size:12px}.cloudMeta small{font-size:10px}.cloudMore{display:none}}
