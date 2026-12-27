@@ -10,7 +10,7 @@ async function hashFile(file,signal,progress){const h=new SHA(),step=4*1024*1024
 export function showCloud({session,request,isCurrent=()=>true}){
  if(!session||!request)throw Error('Sign in to open Hamstah Cloud.');
  const elx=el,dialog=elx('dialog','cloudDialog'),shell=elx('section','cloudShell'),head=elx('header','cloudHead'),title=elx('div','cloudTitle'),close=btn('×',()=>dialog.close(),'cloudClose'),body=elx('div','cloudBody'),status=elx('p','cloudStatus','Connecting…'),hero=elx('section','cloudHero'),used=elx('strong','cloudUsed','—'),quota=elx('small','cloudQuota','One shared pool · private files'),meter=elx('div','cloudMeter'),fill=elx('i'),toolbar=elx('div','cloudToolbar'),search=elx('input','cloudSearch'),filters=elx('nav','cloudFilters'),grid=elx('div','cloudGrid'),upload=elx('input');
- let files=[],available=0,capacity=18000000000,active=false,busy=false,aborter=null,previewURL='';
+ let files=[],available=0,capacity=18000000000,active=false,busy=false,aborter=null,previewURL='',filter='all';
  upload.type='file';upload.multiple=true;upload.hidden=true;
  const live=()=>active&&dialog.open&&isCurrent()&&!!session.uid;
  const call=async(method,path='',payload,signal)=>{if(!live())throw Error('Your linked session ended.');return request(method,path,payload,signal)};
