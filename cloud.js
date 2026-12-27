@@ -1,3 +1,20 @@
+function cloudIcon(type){
+ const paths={
+ cloud:'M6 19a5 5 0 0 1-1-9.9A7 7 0 0 1 18.6 9 5 5 0 1 1 19 19Z',
+ photo:'M3 5Q3 3 5 3H19Q21 3 21 5V19Q21 21 19 21H5Q3 21 3 19ZM3 17L9 11 14 16 17 13 21 17M16 7a1.5 1.5 0 1 0 .01 0',
+ video:'M3 7Q3 5 5 5H14Q16 5 16 7V17Q16 19 14 19H5Q3 19 3 17ZM16 10L22 6V18L16 14',
+ audio:'M9 17V6L20 3V15M9 10L20 7M9 17a3 2.5 0 1 0 0 .1M20 15a3 2.5 0 1 0 0 .1',
+ file:'M5 2H14L20 8V22H5ZM14 2V8H20M9 13H16M9 17H14',
+ all:'M2 6Q2 4 4 4H9L12 7H20Q22 7 22 9V18Q22 20 20 20H4Q2 20 2 18ZM2 10H22',
+ grid:'M3 3H10V10H3ZM14 3H21V10H14ZM3 14H10V21H3ZM14 14H21V21H14Z',
+ list:'M4 6H5M9 6H21M4 12H5M9 12H21M4 18H5M9 18H21',
+ search:'M17 10A7 7 0 1 1 3 10A7 7 0 0 1 17 10M15 15L21 21',
+ upload:'M12 16V3M7 8L12 3 17 8M3 15V20H21V15'
+ };
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
+ const p=document.createElementNS(svg.namespaceURI,'path');p.setAttribute('d',paths[type]);svg.append(p);return svg
+}
 const STEP=6000000,ENDPOINT='https://hamstah-drive.thirdylacson69.workers.dev/web/files';
 const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n};
 const btn=(label,fn,cls)=>{const b=el('button',cls,label);b.type='button';b.addEventListener('click',fn);return b};
@@ -15,10 +32,10 @@ export function showCloud({session,request,isCurrent=()=>true}){
  const live=()=>active&&dialog.open&&isCurrent()&&!!session.uid;
  const call=async(method,path='',payload,signal)=>{if(!live())throw Error('Your linked session ended.');return request(method,path,payload,signal)};
  const api=async(method,path='',payload,signal)=>{const r=await call(method,path,payload,signal);if(!r.ok)throw Error(r.status===401?'Session expired. Reconnect Hamstah.':r.status===403?'This account cannot access that file.':r.status===429?'Daily free download allowance reached. Retry later.':r.status===507?'Shared cloud is full.':r.status===503?'Storage safety check unavailable. Uploads are paused.':'Cloud request failed ('+r.status+').');return r};
- title.append(elx('small','cloudEyebrow','PRIVATE · ACCOUNT-SCOPED'),elx('h2','','Hamstah Cloud'));head.append(title,close);
- hero.append(elx('span','cloudHeroLabel','Your shared space'),used,quota,meter);meter.append(fill);
- search.type='search';search.placeholder='Search your photos, videos and files';search.setAttribute('aria-label','Search cloud files');toolbar.append(search);
- for(const [key,label] of [['all','All'],['photo','Photos'],['video','Videos'],['audio','Audio'],['file','Files']]){const b=btn(label,()=>{filter=key;draw()},'cloudFilter');b.dataset.filter=key;filters.append(b)}
+ title.append(elx('small','cloudEyebrow','PRIVATE · ACCOUNT-SCOPED'),elx('h2','','Hamstah Cloud'));head.append(cloudIcon('cloud'),title,close);close.setAttribute('aria-label','Close Cloud');
+ hero.append(elx('span','cloudHeroLabel','Shared storage'),used,quota,meter);meter.append(fill);
+ search.type='search';search.placeholder='Search Cloud';search.setAttribute('aria-label','Search cloud files');toolbar.append(search);
+ for(const [key,label] of [['all','All'],['photo','Photos'],['video','Videos'],['audio','Audio'],['file','Files']]){const b=btn(label,()=>{filter=key;draw()},'cloudFilter');b.prepend(cloudIcon(key));b.dataset.filter=key;filters.append(b)}
   const setup=elx('details'),summary=elx('summary','','iPhone Backup · Shortcuts');
  setup.style.cssText='padding:10px;line-height:1.5;font-size:14px;overflow-wrap:anywhere';
  summary.style.cursor='pointer';
@@ -53,11 +70,17 @@ export function showCloud({session,request,isCurrent=()=>true}){
  '5. Run unlocked, allow Photos and network access, verify the file in Cloud, then remove the test limit. Automation → Charger → Is Connected → Run Immediately → Hamstah Backup.',
  'Only recent captures are selected. Runs can use mobile data or stop early. Check Cloud before deleting originals.'
  ])setup.append(elx('p','',line));
- body.append(hero,setup,toolbar,filters,status,grid);
- const actions=elx('footer','cloudActions'),add=btn('＋  Upload files',()=>upload.click(),'cloudPrimary'),refresh=btn('↻',load,'cloudRefresh');refresh.setAttribute('aria-label','Refresh files');actions.append(add,refresh,upload);shell.append(head,body,actions);dialog.append(shell);
- function usage(){used.textContent=fmt(files.reduce((n,f)=>n+(f.size||0),0))+' used';quota.textContent=fmt(available)+' available · one shared pool, separate private accounts';fill.style.width=(capacity?Math.min(100,Math.max(0,1-available/capacity)*100):0)+'%'}
- function draw(){grid.replaceChildren();for(const b of filters.children)b.setAttribute('aria-pressed',String(b.dataset.filter===filter));const q=search.value.trim().toLowerCase(),items=files.filter(f=>(filter==='all'||kind(f.name)===filter)&&String(f.name||'').toLowerCase().includes(q)).sort((a,b)=>(b.taken||b.modified||b.stamp||0)-(a.taken||a.modified||a.stamp||0));if(!items.length){const empty=elx('div','cloudEmpty');empty.append(elx('span','','☁'),elx('b','',files.length?'No matching files':'Your cloud is ready'),elx('small','',files.length?'Try another filter or search.':'Upload an original photo, video or document to get started.'));grid.append(empty);return}let group='';for(const f of items){const d=f.taken||f.modified||f.stamp||0,label=d?new Date(d).toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'}):'Date unavailable';if(label!==group){group=label;grid.append(elx('h3','cloudDay',label))}const k=kind(f.name),card=btn('',()=>details(f),'cloudCard'),tile=elx('span','cloudTile cloud-'+k,({photo:'▧',video:'▷',audio:'♫',file:'▤'})[k]),meta=elx('span','cloudMeta');meta.append(elx('b','',f.name||'Untitled file'),elx('small','',fmt(f.size)+' · '+(f.taken?'Taken':f.modified?'Modified':'Uploaded')));card.append(tile,meta,elx('span','cloudMore','···'));grid.append(card)}}
- async function load(){if(busy||!live())return;busy=true;refresh.disabled=true;status.textContent='Syncing your private files…';try{const data=await (await api('GET','')).json();files=[...(data.files||[]),...(data.pending||[])];available=Number(data.available)||0;capacity=Number(data.cap)||18000000000;usage();draw();status.textContent='Private to your signed-in account. Shared capacity is pooled.'}catch(e){status.textContent=e.message||'Could not load cloud files.'}finally{busy=false;refresh.disabled=false}}
+ const side=elx('aside','hcSide'),pane=elx('section','hcPane'),heading=elx('h3','hcHeading','All files'),views=elx('div','hcViews');
+ for(const type of ['grid','list']){
+ const choice=btn('',()=>{grid.classList.toggle('hcList',type==='list');for(const b of views.children)b.setAttribute('aria-pressed',String(b===choice))});
+ choice.append(cloudIcon(type));choice.setAttribute('aria-label',type+' view');choice.setAttribute('aria-pressed',String(type==='grid'));views.append(choice)}
+ const box=elx('div','hcBox');box.append(cloudIcon('search'),search);toolbar.append(heading,box,views);
+ side.append(filters,hero);pane.append(toolbar,status,grid,setup);body.append(side,pane);
+ status.setAttribute('role','status');
+ const actions=elx('footer','cloudActions'),add=btn('＋  Upload files',()=>upload.click(),'cloudPrimary'),refresh=btn('↻',load,'cloudRefresh');refresh.setAttribute('aria-label','Refresh files');add.textContent='Upload';add.prepend(cloudIcon('upload'));actions.append(add,refresh,upload);shell.append(head,body,actions);dialog.append(shell);
+ function usage(){used.textContent=fmt(Math.max(0,capacity-available))+" of "+fmt(capacity);quota.textContent=fmt(available)+' available';fill.style.width=(capacity?Math.min(100,Math.max(0,1-available/capacity)*100):0)+'%'}
+ function draw(){grid.replaceChildren();heading.textContent=filter==='all'?'All files':filters.querySelector('[data-filter="'+filter+'"]').textContent;for(const b of filters.children)b.setAttribute('aria-pressed',String(b.dataset.filter===filter));const q=search.value.trim().toLowerCase(),items=files.filter(f=>(filter==='all'||kind(f.name)===filter)&&String(f.name||'').toLowerCase().includes(q)).sort((a,b)=>(b.taken||b.modified||b.stamp||0)-(a.taken||a.modified||a.stamp||0));if(!items.length){const empty=elx('div','cloudEmpty');empty.append(cloudIcon('cloud'),elx('b','',files.length?'No matching files':'Your cloud is ready'),elx('small','',files.length?'Try another filter or search.':'Upload an original photo, video or document to get started.'));grid.append(empty);return}let group='';for(const f of items){const d=f.taken||f.modified||f.stamp||0,label=d?new Date(d).toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'}):'Date unavailable';if(label!==group){group=label;grid.append(elx('h3','cloudDay',label))}const k=kind(f.name),card=btn('',()=>details(f),'cloudCard'),tile=elx('span','cloudTile cloud-'+k,({photo:'▧',video:'▷',audio:'♫',file:'▤'})[k]),meta=elx('span','cloudMeta');meta.append(elx('b','',f.name||'Untitled file'),elx('small','',fmt(f.size)+' · '+(f.taken?'Taken':f.modified?'Modified':'Uploaded')));tile.replaceChildren(cloudIcon(k));card.append(tile,meta,elx('span','cloudMore','···'));grid.append(card)}}
+ async function load(){if(busy||!live())return;busy=true;refresh.disabled=true;status.textContent='Syncing your private files…';try{const data=await (await api('GET','')).json();files=[...(data.files||[]),...(data.pending||[])];available=Number(data.available)||0;capacity=Number(data.cap)||18000000000;usage();draw();status.textContent=files.length+' '+(files.length===1?'item':'items')+' · Private to you'}catch(e){status.textContent=e.message||'Could not load cloud files.'}finally{busy=false;refresh.disabled=false}}
  function details(f){const sheet=elx('section','cloudDetail'),top=elx('header','cloudDetailHead'),k=kind(f.name);top.append(elx('span','cloudTile cloud-'+k,({photo:'▧',video:'▷',audio:'♫',file:'▤'})[k]),elx('b','',f.name||'File'),btn('‹ Back',()=>sheet.remove()));const info=elx('div','cloudFileInfo');info.append(elx('span','',fmt(f.size)+' · Original file'),elx('span','',f.taken?'Date taken · '+new Date(f.taken).toLocaleString():f.modified?'Modified · '+new Date(f.modified).toLocaleString():'Original date unavailable'),elx('span','',f.stamp?'Uploaded · '+new Date(f.stamp).toLocaleString():'Upload date unavailable'));const actions=elx('div','cloudDetailActions'),save=btn('Download original',()=>download(f),'cloudPrimary'),del=btn('Delete',()=>remove(f),'cloudDanger');actions.append(save,del);if(k!=='file'){const p=btn('Preview',()=>preview(f));if(f.size>350000000)p.disabled=true;actions.prepend(p)}sheet.append(top,info,actions);shell.append(sheet)}
  async function getBlob(f){const step=Number(f.chunk)||(f.provider?STEP:250000),total=Math.ceil(f.size/step),parts=[],hash=new SHA();status.textContent='Downloading original…';for(let n=0;n<total;n++){const r=await api('GET','/'+f.id+'/'+n),part=new Uint8Array(await r.arrayBuffer());if(part.length!==Math.min(step,f.size-n*step))throw Error('Incomplete file. Retry later.');hash.update(part);parts.push(part);status.textContent='Downloading '+Math.round((n+1)/total*100)+'%'}if(f.hash&&hash.digest()!==f.hash)throw Error('Original file verification failed.');const ext=(f.name.split('.').pop()||'').toLowerCase();return new Blob(parts,{type:MIME[ext]||'application/octet-stream'})}
  async function download(f){try{const blob=await getBlob(f),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=f.name||'Hamstah-file';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);status.textContent='Original file verified and downloaded.'}catch(e){status.textContent=e.message}}

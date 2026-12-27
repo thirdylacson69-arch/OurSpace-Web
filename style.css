@@ -1304,3 +1304,52 @@ dialog.cloudDialog::backdrop{background:#10151b99;backdrop-filter:blur(8px)}
 .cloudDetailActions{display:grid;gap:10px}.cloudDetailActions button{min-height:48px;border-radius:16px}.cloudDanger{background:#fae4e7;color:#a42c40}
 .cloudPreview{background:#08090d;color:white;align-items:center;justify-content:center}.cloudPreview>button{align-self:flex-end;background:#ffffff24;color:white}.cloudPreview img,.cloudPreview video,.cloudPreview audio{max-width:100%;max-height:78dvh;object-fit:contain}
 @media(max-width:650px){dialog.cloudDialog{inset:0;margin:0;width:100%;height:100dvh;max-height:100dvh;border-radius:0}.cloudShell{height:100dvh;max-height:100dvh;min-height:0}.cloudHead{padding:calc(env(safe-area-inset-top) + 12px) 17px 12px}.cloudBody{padding:15px}.cloudGrid{grid-template-columns:1fr 1fr;gap:8px}.cloudCard{padding:9px;gap:8px}.cloudTile{width:40px;height:40px}.cloudMeta b{font-size:12px}.cloudMeta small{font-size:10px}.cloudMore{display:none}}
+
+/* Hamstah Cloud */
+dialog.cloudDialog{--bg:#f4f6fa;--surface:#fff;--ink:#191b20;--muted:#686e78;--soft:#ebeff5;--accent:#0675ed;--on:white;--line:#858faa32;width:min(1120px,96vw);border:0;box-shadow:0 30px 90px #10162933;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
+:is([data-mode=Dark],[data-mode=OLED]) dialog.cloudDialog{--surface:#1c1c1e;--bg:#101012;--soft:#303035;--ink:#fafafa;--muted:#aaaeb7;--accent:#1886fa}
+.cloudDialog svg{display:block;flex:none;width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.cloudDialog .cloudShell{height:min(86dvh,800px);min-height:0;background:var(--surface)}
+.cloudDialog .cloudHead{padding:14px 22px;gap:10px}
+.cloudHead>svg,.cloudEmpty>svg{color:#139aff;fill:currentColor;width:38px;height:38px;stroke:none}
+.cloudDialog .cloudTitle h2{font-size:21px}.cloudEyebrow{display:none}
+.cloudDialog .cloudClose{min-height:34px;height:34px;width:34px;color:var(--muted)}
+.cloudDialog .cloudBody{padding:0;display:grid;grid-template-columns:224px minmax(0,1fr);min-height:0;overflow:hidden}
+.hcSide,.hcPane{overflow:auto;padding:22px;min-width:0}
+.hcSide{display:flex;flex-direction:column;gap:34px;background:var(--bg);padding:24px 14px;border-right:1px solid var(--line)}
+.cloudDialog .cloudFilters{display:flex;flex-direction:column;gap:4px;align-items:stretch;overflow:visible;position:static;border:0}
+.cloudDialog .cloudFilter{background:transparent;display:flex;align-items:center;gap:12px;padding:10px 14px;font-weight:500;border-radius:12px;color:var(--ink)}
+.cloudFilter svg{color:var(--accent)}.cloudDialog .cloudFilter[aria-pressed=true]{background:var(--accent);color:white}.cloudFilter[aria-pressed=true] svg{color:white}
+.cloudDialog .cloudHero{background:transparent;color:var(--ink);box-shadow:none;padding:12px 8px;margin-top:auto;gap:6px}
+.cloudDialog .cloudHeroLabel{color:inherit;font-weight:600;font-size:15px}.cloudDialog .cloudUsed,.cloudDialog .cloudQuota{color:var(--muted);font-size:12px;letter-spacing:0;font-weight:400;opacity:1}
+.cloudDialog .cloudMeter{background:var(--line);height:7px;order:1}.cloudDialog .cloudMeter i{background:linear-gradient(90deg,#008eff,#52beff)}
+.cloudDialog .cloudToolbar{align-items:center;gap:12px;margin:0 0 6px}
+.hcHeading{font-size:27px;letter-spacing:-1px;margin:0 auto 0 0}
+.hcBox,.hcViews{display:flex;align-items:center;background:var(--bg);border-radius:11px;padding:3px}
+.hcBox{padding-left:12px;color:var(--muted);min-width:0}.cloudDialog .cloudSearch{min-height:34px;background:transparent;padding:4px 8px;font-size:16px;border:0}
+.hcViews button{padding:7px;min-height:34px;border-radius:9px;background:none;color:var(--muted)}
+.hcViews [aria-pressed=true]{background:var(--surface);box-shadow:0 1px 5px #0002;color:var(--accent)}
+.cloudDialog .cloudGrid{grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+.cloudDialog .cloudDay{font-size:16px;letter-spacing:-.3px;margin:12px 0 4px}
+.cloudDialog .cloudCard{position:relative;flex-direction:column;text-align:center;padding:16px 8px;border:0;box-shadow:none;gap:10px;color:var(--ink)}
+.cloudDialog .cloudCard:hover,.cloudDialog .cloudFilter[aria-pressed=false]:hover{background:var(--bg)}
+.cloudDialog .cloudTile{width:68px;height:68px;border-radius:18px;box-shadow:inset 0 1px 2px #ffffff52,0 5px 10px #183c7014;color:white;background:linear-gradient(#69ccff,#077cf3)}
+.cloudDialog .cloud-photo{background:linear-gradient(145deg,#ffc34c,#ff675b 48%,#b557d7)}
+.cloudDialog .cloud-audio{background:linear-gradient(#ff7a8a,#ec2456)}
+.cloudDialog .cloud-video{background:linear-gradient(#9696ff,#5940dc)}
+.cloudTile svg{width:55%;height:55%}.cloudDialog .cloudMeta{max-width:100%}.cloudMeta small{opacity:1}.cloudMore{display:none}
+.cloudDialog .hcList{grid-template-columns:1fr;gap:2px}.cloudDialog .hcList .cloudCard{flex-direction:row;text-align:left;padding:9px 10px;gap:14px;border-bottom:1px solid var(--line);border-radius:0}.hcList .cloudMore{display:block}.cloudDialog .hcList .cloudTile{width:42px;height:42px;border-radius:12px}
+.cloudEmpty>svg{width:84px;height:84px}.cloudDialog .cloudEmpty{padding:50px 12px}
+.cloudDialog .cloudActions{align-items:center;justify-content:flex-end;padding:12px 22px max(12px,env(safe-area-inset-bottom))}
+.cloudDialog .cloudActions .cloudPrimary{display:flex;align-items:center;justify-content:center;gap:8px;flex:0 0 140px}
+.cloudDialog .cloudActions button{border-radius:24px;min-height:44px}
+.hcPane details{margin-top:24px;border-top:1px solid var(--line)}.hcPane summary{color:var(--accent);font-weight:500}.hcPane details button{margin:8px 8px 0 0}
+@media(max-width:720px){
+dialog.cloudDialog,.cloudDialog .cloudShell{width:100%;height:100dvh;max-height:100dvh;border-radius:0}
+.cloudDialog .cloudHead{padding:max(10px,env(safe-area-inset-top)) 16px}
+.cloudDialog .cloudBody{display:block;overflow:auto}.hcSide,.hcPane{padding:14px 16px;overflow:visible}.hcSide{gap:10px;border:0}
+.cloudDialog .cloudHero{order:-1;display:grid;grid-template-columns:1fr auto;padding:0;align-items:center}.cloudDialog .cloudQuota{display:none}.cloudDialog .cloudMeter{grid-column:1/-1}
+.cloudDialog .cloudFilters{flex-direction:row;overflow:auto;padding:2px 0;scrollbar-width:none}.cloudDialog .cloudFilter{padding:6px 10px;min-height:36px;font-size:13px;flex:auto;justify-content:center}.cloudFilter svg,.hcHeading{display:none}
+.hcBox,.cloudDialog .cloudActions .cloudPrimary{flex:1}.cloudDialog .cloudGrid:not(.hcList){grid-template-columns:repeat(2,minmax(0,1fr))}
+.cloudDialog .cloudActions{padding-inline:16px}
+}
