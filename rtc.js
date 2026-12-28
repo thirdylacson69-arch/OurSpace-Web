@@ -1,3 +1,4 @@
+import {tone,stopTone} from './studio-media.js?v=277';
 function directFirst(pc,request,restart,show,halt){
  let timer,meter,busy=false,enabled=false,ended=false,attempt=0,failures=0,checking=false;
  const connected=()=>pc.connectionState==='connected'||['connected','completed'].includes(pc.iceConnectionState);
@@ -161,7 +162,7 @@ export function calls({D,ref,uid,peer,watch,notice,turn,alertPhone,channel='call
     summary=recap(s.video,seconds,key?mood:null);
   }
   function stop(){
-    const s=active;active=null;
+    const s=active;active=null;if(s)stopTone();
     clearTimeout(s?.timer);clearTimeout(s?.poll);clearTimeout(s?.retry);clearInterval(s?.beat);clearInterval(s?.stats);
     s?.fallback?.stop();s?.pc?.close();
     for(const stream of [s?.stream,s?.screen])stream?.getTracks().forEach(t=>t.stop());
@@ -245,7 +246,7 @@ export function calls({D,ref,uid,peer,watch,notice,turn,alertPhone,channel='call
     $('accept').hidden=!incoming;$('end').textContent=incoming?'Decline':'End';
     $('state').textContent=incoming?'Incoming '+(video?'video':'voice')+' call':'Preparing call…';
     $('mute').textContent='Mute';$('cam').textContent='Camera';$('share').textContent='Share';
-    controls(false);modal.showModal();
+    controls(false);modal.showModal();if(incoming)tone("incoming");
     s.timer=setTimeout(()=>{if(active===s){notice(s.answered?"Answered, but no direct connection. Try the same Wi-Fi.":"Call timed out before connecting.");end()}},60000);
     return s;
   }
@@ -321,6 +322,7 @@ export function calls({D,ref,uid,peer,watch,notice,turn,alertPhone,channel='call
       await patch(s,{offer:JSON.stringify(s.pc.localDescription)});
       if(active!==s)return;
       ready(s);
+      if(active===s&&!s.answered)tone('ringback');
       alertPhone(s.id,'ring').catch(()=>{if(active===s&&!s.answered)$('state').textContent='Open Hamstah on the receiving phone. Push unavailable.'});
     }catch(e){fail(s,e)}
   }
@@ -328,7 +330,7 @@ export function calls({D,ref,uid,peer,watch,notice,turn,alertPhone,channel='call
     if(active!==s||s.incoming||!s.pc||v?.sessionId!==s.id)return;
     const pc=s.pc;
     if(!pc.remoteDescription&&v.answer&&v.caller===uid){
-      s.answered=true;await pc.setRemoteDescription(JSON.parse(v.answer));s.fallback.arm();
+      s.answered=true;stopTone();await pc.setRemoteDescription(JSON.parse(v.answer));s.fallback.arm();
       clearTimeout(s.timer);s.timer=setTimeout(()=>{if(active===s&&pc.connectionState!=='connected')fail(s)},45000);
     }
     if(!pc.remoteDescription)return;
@@ -354,7 +356,7 @@ export function calls({D,ref,uid,peer,watch,notice,turn,alertPhone,channel='call
       latest=v;
       if(active?.id&&active.id===v?.sessionId){
         if(Number.isFinite(v.createdAt))active.started=v.createdAt;
-        if(v.answer)active.answered=true;
+        if(v.answer||v.state==="accepted"){active.answered=true;stopTone()}
         if(active.claimed&&['declined','ended','missed','cancelled'].includes(v.state)){
           const s=active;stop();finish(s,v.state);return;
         }
@@ -367,7 +369,7 @@ export function calls({D,ref,uid,peer,watch,notice,turn,alertPhone,channel='call
   }
   $('accept').onclick=async()=>{
     const s=active;if(!s?.incoming||s.answering)return;
-    s.answering=true;$('accept').hidden=true;separate(channel==='lockedCalls');
+    s.answering=true;stopTone();$('accept').hidden=true;separate(channel==='lockedCalls');
     try{
       if(!await setup(s))return;
       await s.pc.setRemoteDescription(JSON.parse(latest.offer));

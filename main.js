@@ -1,6 +1,7 @@
+import {connectMedia,mediaState,rich,stickerHash,stickerImage} from './studio-media.js?v=277';
 import {showMoments,clearPhotoCache} from './moments.js?v=252';
-import {connectUploads,showCloud,cloudPhotoCache,stopCloudUpload} from './cloud.js?v=276';
-import {memories} from './memories.js?v=223';
+import {connectUploads,showCloud,cloudPhotoCache,stopCloudUpload} from './cloud.js?v=277';
+import {memories} from './memories.js?v=277';
 import {captures} from './capture.js?v=218';
 import {manilaDay,elapsed} from './clock.js?v=217';
 import {workspace} from './workspace.js?v=245';
@@ -9,7 +10,7 @@ import {access} from './local.js?v=210';
 import {challenge,request,waitForApproval,storedSession,validSessionToken} from './integration/opaque-client.mjs?v=242';
 import {database} from './integration/opaque-database.mjs?v=242';
 import {qrCanvas} from './integration/qr-render.mjs?v=252';
-import {linked} from './online.js?v=252';
+import {linked} from './online.js?v=277';
 import {filePacket} from './media.js?v=214';
 const callNodes=new Map(Array.from(document.querySelectorAll('#call,#call [id]'),el=>[el.id,el]));
 const $=id=>callNodes.get(id)||document.getElementById(id);
@@ -55,7 +56,7 @@ function replyInfo(m,message=unpack(m.text)){
 function describe(m){
   const packet=filePacket(m.text);if(packet)return packet.name;
   const t=unpack(m.text).text;
-  if(/^\[\[ourspace_sticker:v1:\d{2,3}\]\]$/.test(t))return 'Sticker';
+  if(stickerHash(t)||/^\[\[ourspace_sticker:v1:\d{2,3}\]\]$/.test(t))return 'Sticker';
   return t.split('\nWheel options: ')[0]||m.type||'Attachment';
 }
 const gallery=previews(()=>cloud,openMedia);
@@ -471,13 +472,13 @@ function replyContext(m,info,original,face){
  let preview=el('span',null,'replyQuote'+(originalIsMine?' originalMine':''));
  const quotedText=unpack(info.quoted).text,quotedFile=filePacket(info.quoted);
  const value=deleted?'Message deleted':quotedFile?'File · '+quotedFile.name:
-  /^\[\[ourspace_sticker:v1:\d{2,3}\]\]$/.test(quotedText)?'Sticker':quotedText||(original?describe(original):'Message');
+  stickerHash(quotedText)||/^\[\[ourspace_sticker:v1:\d{2,3}\]\]$/.test(quotedText)?'Sticker':quotedText||(original?describe(original):'Message');
  if(face)setFace(preview,face);
  if(!deleted&&!cloud?.locked&&original&&[11,12,13].includes(+original.bubbleStyle))preview.dataset.skin=original.bubbleStyle;
- preview.append(el('span',value,'replyText'));
+ preview.append(rich(el('span',value,'replyText'),value));
  if(!deleted&&original){
   const text=unpack(original.text).text,sticker=text.match(/^\[\[ourspace_sticker:v1:(\d{2,3})\]\]$/),parts=pictures(original);
-  if(sticker&&Number(sticker[1])<142){
+  if(stickerHash(text)){preview=el('span',null,'replySticker');preview.append(stickerImage(stickerHash(text),el('img')))}else if(sticker&&Number(sticker[1])<142){
    preview=el('span',null,'replySticker');const image=el('img');
    image.src='art/'+String(+sticker[1]).padStart(2,'0')+'.webp';image.alt='Quoted sticker';image.width=92;image.height=92;preview.append(image);
   }else if(parts[0]?.type==='voice'){
@@ -505,6 +506,7 @@ function replyContext(m,info,original,face){
  return group;
 }
 function render(bottom=false){
+  mediaState()?.prune();
   gallery.reset();
 
   const feed=$('feed'),atEnd=feed.scrollHeight-feed.clientHeight-feed.scrollTop<50,top=feed.scrollTop;
@@ -577,7 +579,7 @@ function render(bottom=false){
     const card=spinCard(text,m.timestamp);
     if(call||packet)recordCard(b,call,packet);
     else if(card){delete b.dataset.skin;b.classList.add('spinResult');b.append(card)}
-    else if(art&&Number(art[1])<142){
+    else if(stickerHash(text)){const img=stickerImage(stickerHash(text),el('img'));img.width=136;img.height=136;b.classList.add('art');b.append(img)}else if(art&&Number(art[1])<142){
       const img=el('img');img.src='art/'+String(+art[1]).padStart(2,'0')+'.webp';img.alt='Sticker';img.width=136;img.height=136;b.classList.add('art');b.append(img);
     }else{
       if(m.file&&/^image\/(jpeg|png|webp|gif)$/.test(m.file.type)){
@@ -589,8 +591,8 @@ function render(bottom=false){
        if(parts.every(p=>p.type==='image'||p.type==='video')){
         b.classList.add('photoRecord');b.append(momentCards(m,parts));
        }else b.append(gallery.tiles(m));
-       if(!parts[0].file&&label&&!/^(📷 Photo|▶ Video|▶ Voice message|Album · [0-9]+ items)$/.test(label))b.append(el('span',label));
-      }else b.append(el('span',label));
+       if(!parts[0].file&&label&&!/^(📷 Photo|▶ Video|▶ Voice message|Album · [0-9]+ items)$/.test(label))b.append(rich(el('span',label),label));
+      }else b.append(rich(el('span',label),label));
     }
     if(cloud&&m.sender===cloud.peer&&!m.seen)b.dataset.unseen=m.id;
     const receipt=cloud&&m.sender===mine()?(m.seen?' · Seen':m.delivered?' · Delivered':' · Sent'):'';
@@ -598,7 +600,7 @@ function render(bottom=false){
     if(m.timestamp){b.append(el('small',(m.edited?'Edited · ':'')+new Date(m.timestamp).toLocaleString([],{hour:'2-digit',minute:'2-digit'})+receipt,'stamp'))}
     if(receipt&&m.timestamp)b.lastChild.dataset.delivery=receipt.slice(3);
     const reacts=Object.values(m.reactions||{}).filter(x=>typeof x==='string').slice(0,2).join('');
-    if(reacts)b.append(el('span',reacts,'react'));
+    if(reacts)b.append(rich(el('span',reacts,'react'),reacts));
     if(replyData)list.append(replyContext(m,replyData,messagesById.get(replyData.id),face));
     list.append(b);
   }
@@ -957,11 +959,11 @@ function connectStudio(auth){
  document.addEventListener('visibilitychange',refresh,{signal});window.addEventListener('online',refresh,{signal});refresh();
  return ()=>{controller.abort();clearInterval(timer);clear();if(style)document.adoptedStyleSheets=document.adoptedStyleSheets.filter(x=>x!==style);studioIcon();document.documentElement.dataset.mode=localStorage.getItem('ourspace-theme')||'Light';syncIcon()};
 }
-let stopStudio;
+let stopStudio,stopMedia;
 studioIcon();
 
 function switchMode(session){
-  stopStudio?.();stopStudio=null;
+  stopMedia?.();stopMedia=null;stopStudio?.();stopStudio=null;
   stopSelection();
  book.stop();capture.stop();
   sideMedia?.close();gallery.clear();clearPhotoCache();clearViewer();if(cloud!==session)stopCloudUpload(cloud);cloud=session;clearTimeout(clockTimer);layout.reset();$('relock').hidden=true;$('body').replaceChildren();refreshProfile();if(session)showChat();version++;rows=[];reset();$('draft').value=$('search').value='';syncComposer();onlyPins=false;
@@ -1048,7 +1050,7 @@ async function enterLinked({token,uid,peer,anniversary}){
   return fetch('https://hamstah-drive.thirdylacson69.workers.dev/web/files'+path,{method,headers,body,signal,cache:'no-store',redirect:'error'});
  };
  session.account=async(action,data={})=>(await auth.link('/account/'+action,JSON.stringify(data))).json();
- session.anniversary=anniversary;cancelQR();close();switchMode(session);stopStudio=connectStudio(auth);connectUploads(session,token,uid,notice);
+ session.anniversary=anniversary;cancelQR();close();switchMode(session);stopStudio=connectStudio(auth);stopMedia=connectMedia(auth,()=>{if(cloud===session)render()});connectUploads(session,token,uid,notice);
  session.listen(data=>{if(cloud===session){rows=data;render()}},()=>{if(cloud===session)refreshProfile()},()=>{if(cloud===session)exitPrivate()});
 }
 async function restore(){
@@ -1260,7 +1262,7 @@ $('menu').onclick=()=>{
 };
 $('video').onclick=guard(()=>cloud.start(true));
 $('video').oncontextmenu=e=>{e.preventDefault();if(cloud)panel('Call',btn('Voice call',()=>{close();return cloud.start(false)}),btn('Video call',()=>{close();return cloud.start(true)}))};
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=276',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=277',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
 const chat=document.querySelector('main');
 function route(hash){history.replaceState(null,'','#'+hash)}
 function showChat(){
