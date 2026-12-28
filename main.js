@@ -22,7 +22,25 @@ let rows=[],cloud=null,reply=null,editing=null,onlyPins=false,urls=[],version=0;
 const mine=()=>cloud?.uid||'local';
 const theme=mode=>{document.documentElement.dataset.mode=mode;localStorage.setItem('ourspace-theme',mode)};
 theme(localStorage.getItem('ourspace-theme')||'Light');
+let stopStoryLayout;
+function alignStory(sheet,thread){
+  const fit=()=>{
+    const r=thread.getBoundingClientRect();
+    if(!r.width||!r.height)return;
+    const gap=r.width<500?8:14;
+    sheet.style.setProperty('--story-x',(r.left+gap)+'px');
+    sheet.style.setProperty('--story-y',(r.top+gap)+'px');
+    sheet.style.setProperty('--story-w',Math.max(1,r.width-2*gap)+'px');
+    sheet.style.setProperty('--story-h',Math.max(1,r.height-2*gap)+'px');
+  };
+  const observer=new ResizeObserver(fit);
+  observer.observe(thread);window.addEventListener('resize',fit);fit();
+  return ()=>{observer.disconnect();window.removeEventListener('resize',fit)};
+}
+$('sheet').addEventListener('close',()=>{if(!$('sheet').open){stopStoryLayout?.();stopStoryLayout=null}});
 function panel(title,...items){
+  stopStoryLayout?.();stopStoryLayout=null;
+  if(items.some(n=>n?.matches?.('.filmBar')))stopStoryLayout=alignStory($('sheet'),document.querySelector('main .thread'));
   const docked=['Locked chat','Customise','Settings','Spin the Wheel'].includes(title)||
     items.some(n=>n?.matches?.('.accountView,.profileEditor'));
   $('sheet').classList.toggle('sideSheet',docked);
@@ -1262,7 +1280,7 @@ $('menu').onclick=()=>{
 };
 $('video').onclick=guard(()=>cloud.start(true));
 $('video').oncontextmenu=e=>{e.preventDefault();if(cloud)panel('Call',btn('Voice call',()=>{close();return cloud.start(false)}),btn('Video call',()=>{close();return cloud.start(true)}))};
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=285',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=286',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
 const chat=document.querySelector('main');
 function route(hash){history.replaceState(null,'','#'+hash)}
 function showChat(){
