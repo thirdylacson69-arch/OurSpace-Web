@@ -1,5 +1,5 @@
 import {showMoments,clearPhotoCache} from './moments.js?v=252';
-import {showCloud} from './cloud.js?v=255';
+import {showCloud} from './cloud.js?v=256';
 import {memories} from './memories.js?v=223';
 import {captures} from './capture.js?v=218';
 import {manilaDay,elapsed} from './clock.js?v=217';
@@ -91,7 +91,7 @@ function updateActivity(){
  clearTimeout(activityTimer);
  const {active,label}=activity(cloud?.appearance().presence);
  $('avatar').classList.toggle('online',active);$('lastActive').classList.toggle('isActive',active);
- $('avatar').title='Play or pause Tibok · Earl Agustin';
+ $('avatar').title='Open profile · Hold and release to play or pause theme song';
  $('listFace').classList.toggle('online',active);
  $('presence').hidden=true;$('presence').textContent=$('lastActive').textContent=cloud?label:'';
  if(cloud)activityTimer=setTimeout(updateActivity,15000);
@@ -1154,7 +1154,7 @@ $('menu').onclick=()=>{
 };
 $('video').onclick=guard(()=>cloud.start(true));
 $('video').oncontextmenu=e=>{e.preventDefault();if(cloud)panel('Call',btn('Voice call',()=>{close();return cloud.start(false)}),btn('Video call',()=>{close();return cloud.start(true)}))};
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=255',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=256',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
 const chat=document.querySelector('main');
 function route(hash){history.replaceState(null,'','#'+hash)}
 function showChat(){
@@ -1171,7 +1171,46 @@ $('email').onclick=()=>{cancelQR();$('qrbox').replaceChildren();emailLogin()};
 $('appearance').onclick=()=>{theme(document.documentElement.dataset.mode==='Light'?'Dark':'Light');syncIcon()};
 function syncIcon(){$('appearance').textContent=document.documentElement.dataset.mode==='Light'?'☾':'☀'}
 
-$('avatar').onclick=book.music;
+{
+ const avatar=$('avatar');
+ let press=null,skipClick=false;
+ avatar.addEventListener('pointerdown',e=>{
+  if(!e.isPrimary||e.button!==0)return;
+  skipClick=false;
+  press={id:e.pointerId,x:e.clientX,y:e.clientY,start:e.timeStamp};
+  avatar.setPointerCapture?.(e.pointerId);
+ });
+ function cancelPress(e){
+  if(press?.id!==e.pointerId)return;
+  press=null;skipClick=true;
+ }
+ avatar.addEventListener('pointermove',e=>{
+  if(press&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>12)cancelPress(e);
+ });
+ avatar.addEventListener('pointercancel',cancelPress);
+ avatar.addEventListener('lostpointercapture',cancelPress);
+ avatar.addEventListener('contextmenu',e=>e.preventDefault());
+ avatar.addEventListener('dragstart',e=>e.preventDefault());
+ avatar.addEventListener('pointerup',e=>{
+  if(press?.id!==e.pointerId)return;
+  const held=e.timeStamp-press.start>=500;
+  press=null;
+  if(held){skipClick=true;book.music()}
+ });
+ avatar.onclick=e=>{
+  if(skipClick&&e.detail!==0){skipClick=false;return}
+  skipClick=false;
+  $('status').click();
+  $('details').scrollTop=0;
+ };
+ avatar.addEventListener('keydown',e=>{
+  if(e.key===' '&&e.shiftKey){e.preventDefault();if(!e.repeat)book.music()}
+ });
+ $('tools').addEventListener('click',()=>{
+  if(matchMedia('(max-width:759px)').matches&&$('tools').getAttribute('aria-expanded')==='true')
+   $('details').querySelector('.options')?.scrollIntoView({block:'start'});
+ });
+}
 function dateKey(){return 'ourspace-date-'+mine()}
 let clockTimer;
 function counter(){

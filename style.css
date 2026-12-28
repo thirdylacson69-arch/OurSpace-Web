@@ -677,7 +677,9 @@ body #sheet #body:has(.pinGate){padding:20px 20px calc(24px + var(--bottom))}
 
 @media(max-width:759px){
  .thread>header>button{pointer-events:auto}
- .thread>header #tools{display:none}
+ .thread>header #tools{display:grid;place-items:center;right:60px;bottom:42px;width:44px;height:44px;min-height:0;border-radius:50%;background:#f5c3d0ed;color:#63334d;border:0;padding:10px;box-shadow:none;z-index:3}
+ main.details .thread>header #tools{display:none}
+ #details .options{scroll-margin-top:60px}
  .thread>header :is(#video,#openList){bottom:42px;width:44px;height:44px;min-height:0;border-radius:50%;background:#f5c3d0ad;color:#74485e;border:0;padding:10px;box-shadow:none}
  .thread>header #openList{left:9px}
  .thread>header #openList svg path{d:path("M3 8H21M3 15H16")}
@@ -1353,3 +1355,5 @@ dialog.cloudDialog,.cloudDialog .cloudShell{width:100%;height:100dvh;max-height:
 .hcBox,.cloudDialog .cloudActions .cloudPrimary{flex:1}.cloudDialog .cloudGrid:not(.hcList){grid-template-columns:repeat(2,minmax(0,1fr))}
 .cloudDialog .cloudActions{padding-inline:16px}
 }
+#person #avatar{touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#person #avatar img{pointer-events:none;-webkit-user-drag:none}
