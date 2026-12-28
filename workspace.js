@@ -6,7 +6,7 @@ export function workspace({$,portrait,pictures,describe,gallery,session,handlers
   root.classList.toggle('details',details);
   root.classList.toggle('list',list);
   root.classList.toggle('overlay',overlay);
-  $('tools').setAttribute('aria-expanded',String(details));
+  $('avatar').setAttribute('aria-expanded',String(details));
   $('railChats').setAttribute('aria-expanded',String(list));
   $('openList').setAttribute('aria-expanded',String(list));
   $('stage').parentElement.inert=overlay;
@@ -18,8 +18,8 @@ export function workspace({$,portrait,pictures,describe,gallery,session,handlers
  function adapt(){list=false;details=wide.matches;panels()}
  for(const m of [wide,mobile])m.addEventListener('change',adapt);
  $('openList').onclick=()=>{list=true;details=wide.matches&&details;panels();$('hideList').focus()};
- $('tools').onclick=()=>{details=!details;list=false;panels();if(details&&!wide.matches)$('hideDetails').focus()};
- $('hideDetails').onclick=()=>{details=false;panels();$('tools').focus()};
+ function openDetails(){details=true;list=false;panels();if(!wide.matches)$('hideDetails').focus()}
+ $('hideDetails').onclick=()=>{details=false;panels();$('avatar').focus()};
  $('shade').onclick=collapse;
  $('hideList').onclick=()=>{collapse();$(wide.matches?'railChats':'openList').focus()};
  $('railChats').onclick=()=>$('openList').click();
@@ -129,5 +129,5 @@ export function workspace({$,portrait,pictures,describe,gallery,session,handlers
   queueMicrotask(fillAlbum);
  }
  panels();
- return {profile,draw,collapse,reset(){generation++;attempts.clear();albumRows=[];selected='visual';for(const [id,kind] of Object.entries(tabs))$(id).setAttribute('aria-pressed',String(kind===selected));adapt();$('find').value='';$('find').oninput();$('toolsbar').hidden=true}};
+ return {profile,draw,collapse,openDetails,reset(){generation++;attempts.clear();albumRows=[];selected='visual';for(const [id,kind] of Object.entries(tabs))$(id).setAttribute('aria-pressed',String(kind===selected));adapt();$('find').value='';$('find').oninput();$('toolsbar').hidden=true}};
 }

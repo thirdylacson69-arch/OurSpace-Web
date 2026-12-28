@@ -4,7 +4,7 @@ import {connectUploads,showCloud,cloudPhotoCache,stopCloudUpload} from './cloud.
 import {memories} from './memories.js?v=277';
 import {captures} from './capture.js?v=218';
 import {manilaDay,elapsed} from './clock.js?v=217';
-import {workspace} from './workspace.js?v=245';
+import {workspace} from './workspace.js?v=279';
 import {pictures,portrait,previews} from './photos.js?v=224';
 import {access} from './local.js?v=210';
 import {challenge,request,waitForApproval,storedSession,validSessionToken} from './integration/opaque-client.mjs?v=242';
@@ -26,7 +26,7 @@ function panel(title,...items){
   const docked=['Locked chat','Customise','Settings','Spin the Wheel'].includes(title)||
     items.some(n=>n?.matches?.('.accountView,.profileEditor'));
   $('sheet').classList.toggle('sideSheet',docked);
-  if(docked&&matchMedia('(min-width:1100px)').matches&&!document.querySelector('main.details'))$('tools').click();
+  if(docked&&matchMedia('(min-width:1100px)').matches&&!document.querySelector('main.details'))layout.openDetails();
   $('title').textContent=title;
   if(items.some(n=>n?.matches?.('.grid.collection')))$('title').append(items.shift());
   $('body').replaceChildren(...items);
@@ -136,7 +136,7 @@ function showGallery(initial){
  sideMedia?.close();
  if($('sheet').open)close();
  const pane=$('details'),oldTop=pane.scrollTop,session=cloud,serial=cloud.serial;
- if(!document.querySelector('main').classList.contains('details'))$('tools').click();
+ if(!document.querySelector('main').classList.contains('details'))layout.openDetails();
  const root=el('section',null,'sideMedia'),head=el('div',null,'sideMediaHead'),title=el('strong',cloud.locked?'Locked media, files and links':'Media, files and links');
  const back=btn('‹',leave);back.setAttribute('aria-label','Back to profile');
  const gallery=previews(()=>cloud,openMedia);
@@ -307,7 +307,7 @@ function syncComposer(){
 }
 $('draft').addEventListener('input',()=>{syncComposer();cloud?.typing(!!$('draft').value.trim())});
 window.addEventListener('resize',syncComposer);
-$('status').onclick=()=>{if(!$('tools').matches('[aria-expanded=true]'))$('tools').click()};
+$('status').onclick=()=>{if(!$('avatar').matches('[aria-expanded=true]'))layout.openDetails()};
 $('status').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('status').click()}};
 $('draft').addEventListener('blur',()=>cloud?.typing(false));
 // Older cached shells predate the two inline selection controls.
@@ -1262,7 +1262,7 @@ $('menu').onclick=()=>{
 };
 $('video').onclick=guard(()=>cloud.start(true));
 $('video').oncontextmenu=e=>{e.preventDefault();if(cloud)panel('Call',btn('Voice call',()=>{close();return cloud.start(false)}),btn('Video call',()=>{close();return cloud.start(true)}))};
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=278',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=279',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
 const chat=document.querySelector('main');
 function route(hash){history.replaceState(null,'','#'+hash)}
 function showChat(){
@@ -1314,10 +1314,7 @@ function syncIcon(){$('appearance').textContent=document.documentElement.dataset
  avatar.addEventListener('keydown',e=>{
   if(e.key===' '&&e.shiftKey){e.preventDefault();if(!e.repeat)book.music()}
  });
- $('tools').addEventListener('click',()=>{
-  if(matchMedia('(max-width:759px)').matches&&$('tools').getAttribute('aria-expanded')==='true')
-   $('details').querySelector('.options')?.scrollIntoView({block:'start'});
- });
+
 }
 function dateKey(){return 'ourspace-date-'+mine()}
 let clockTimer;

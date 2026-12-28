@@ -217,7 +217,6 @@ main.details #details{display:flex}
 #person{display:flex;align-items:center;gap:12px}
 #status{font-size:16px;letter-spacing:-.3px}
 .thread>header>button{color:var(--brand)}
-#tools[aria-expanded=true]{background:var(--active)}
 #toolsbar{display:flex;align-items:center;padding:4px 18px;gap:12px;background:var(--panel);border-bottom:1px solid var(--rule);flex:none}
 #matches{white-space:nowrap}
 #relock,#unpinView{display:flex;align-items:center;justify-content:center;gap:7px;font-size:13px;min-height:36px;flex:none;border-radius:0;background:var(--active)}
@@ -311,8 +310,6 @@ main:not(.list) #inbox,main.list #rail{display:none}
 .thread>header>button:not(#together){position:absolute;top:calc(var(--band) + 13px);border-radius:16px;right:18px;background:var(--panel);box-shadow:0 2px 9px #2b14200a;border:1px solid var(--rule);color:var(--text)}
 .thread>header #video{width:49px;height:42px;color:var(--brand)}
 #video svg{width:25px;height:25px}
-.thread>header #tools{right:78px;height:42px}
-main.details #tools{display:none}
 .thread>header #openList{left:12px}
 #toolsbar{background:var(--panel)}
 #feed{padding-top:0}
@@ -360,7 +357,6 @@ main.details #tools{display:none}
  #days{font-size:13px}#period{font-size:10px}
  .dateTag{padding:5px 10px}#since{font-size:11px}
  .thread>header>button:not(#together){top:calc(var(--band) + 11px);right:10px;width:36px;height:36px;border-radius:13px}
- .thread>header #tools{right:52px;height:36px}
  #video svg{width:21px}
  #person #status{font-size:12px;padding:3px 12px}
  #person{width:39%}
@@ -538,10 +534,7 @@ main{padding:var(--top) env(safe-area-inset-right,0px) 0 env(safe-area-inset-lef
 #person #status{font-size:12px;font-weight:500;height:24px;line-height:22px;padding:0 10px;max-width:min(166px,100%);letter-spacing:0;pointer-events:auto;cursor:pointer;box-shadow:none}
 [data-mode=Light] #person #status{color:#74485e;background:#f5c3d0b3;border-color:#ffffff80}
 .thread>header>button:not(#together){top:auto;bottom:26px}
-.thread>header #tools{right:58px}
 .thread>header #video{right:10px}
-@media(max-width:590px){.thread>header #tools{right:49px}}
-@media(min-width:591px){.thread>header #tools{right:65px}}
 #feed .bubble:not(.art,.visual){max-width:75%;border-radius:20px}
 [data-mode=Light] #feed .bubble:not(.art,.visual,[data-skin],.record,.spinResult){background:#a5b48b;color:#24301f}
 [data-mode=Light] #feed .bubble.mine:not(.art,.visual,[data-skin],.record,.spinResult){background:#f5c3d0;color:#50313f}
@@ -677,8 +670,6 @@ body #sheet #body:has(.pinGate){padding:20px 20px calc(24px + var(--bottom))}
 
 @media(max-width:759px){
  .thread>header>button{pointer-events:auto}
- .thread>header #tools{display:grid;place-items:center;right:60px;bottom:42px;width:44px;height:44px;min-height:0;border-radius:50%;background:#f5c3d0ed;color:#63334d;border:0;padding:10px;box-shadow:none;z-index:3}
- main.details .thread>header #tools{display:none}
  #details .options{scroll-margin-top:60px}
  .thread>header :is(#video,#openList){bottom:42px;width:44px;height:44px;min-height:0;border-radius:50%;background:#f5c3d0ad;color:#74485e;border:0;padding:10px;box-shadow:none}
  .thread>header #openList{left:9px}
@@ -1448,3 +1439,6 @@ dialog.hcViewer[open]{position:fixed;inset:0;display:grid;grid-template-rows:aut
 @media (pointer:coarse),(hover:none) and (max-width:900px){
  .cloudDialog .cloudActions .cloudRefresh{display:none}
 }
+
+.thread>header>button#video{right:10px;left:auto;display:grid;place-items:center;padding:0;pointer-events:auto;z-index:3}
+.thread>header>button#video svg{display:block;pointer-events:none}
