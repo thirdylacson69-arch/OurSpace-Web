@@ -132,9 +132,9 @@ export function showCloud({session,request,isCurrent=()=>true}){
  const box=elx('div','hcBox');box.append(cloudIcon('search'),search);toolbar.append(heading,box,views);
  side.append(filters,hero);pane.append(toolbar,status,grid,setup);body.append(side,pane);
  const selected=new Set();let selecting=false,visibleItems=[];
- const select=btn('Select',()=>{selecting=!selecting;selected.clear();draw()});
- const all=btn('Select all',()=>{for(const f of visibleItems)if(f.id&&Number(f.ready??1)===1)selected.add(f.id);draw()});
- const cancel=btn('Cancel',()=>{selecting=false;selected.clear();draw()});
+ const select=btn('Select',()=>{selecting=!selecting;selected.clear();syncSelection()});
+ const all=btn('Select all',()=>{for(const f of visibleItems)if(f.id&&Number(f.ready??1)===1)selected.add(f.id);syncSelection()});
+ const cancel=btn('Cancel',()=>{selecting=false;selected.clear();syncSelection()});
  const downloadSelected=btn('Download',()=>bulk('download')),deleteSelected=btn('Delete',()=>bulk('delete'),'cloudDanger'),restoreSelected=btn('Restore',()=>bulk('restore'));
  const selectionBar=elx('div','hcSelection'),selectionCount=elx('span');
  selectionBar.append(selectionCount,all,cancel,downloadSelected,restoreSelected,deleteSelected);
@@ -146,9 +146,26 @@ export function showCloud({session,request,isCurrent=()=>true}){
   restoreSelected.hidden=filter!=='trash';deleteSelected.textContent=filter==='trash'?'Delete forever':'Delete';
   for(const b of [downloadSelected,deleteSelected,restoreSelected])b.disabled=busy||!selected.size;
  }
+ const cards=new Map();
+ let paintedMode=false;
+ function paintCard(f,card){
+  const checked=selected.has(f.id);
+  card.classList.toggle('hcSelectable',selecting);
+  let mark=card.querySelector('.hcCheck');
+  if(!selecting){card.removeAttribute('aria-pressed');mark?.remove();return}
+  card.setAttribute('aria-pressed',String(checked));
+  if(!mark){mark=elx('span','hcCheck');mark.setAttribute('aria-hidden','true');card.append(mark)}
+  mark.textContent=checked?'✓':'○';
+ }
+ function syncSelection(changed){
+  selectionState();
+  if(changed&&paintedMode===selecting&&cards.has(changed))paintCard(changed,cards.get(changed));
+  else for(const [f,card] of cards)paintCard(f,card);
+  paintedMode=selecting;
+ }
  function toggleItem(f){
   if(busy||Number(f.ready??1)!==1)return;
-  selecting=true;if(selected.has(f.id))selected.delete(f.id);else selected.add(f.id);draw()
+  selecting=true;if(selected.has(f.id))selected.delete(f.id);else selected.add(f.id);syncSelection(f)
  }
  function attachHold(card,f){
   let timer,start,suppress=false;
@@ -180,7 +197,7 @@ export function showCloud({session,request,isCurrent=()=>true}){
    if(action==='download'&&entries.length&&live())saveBlob({name:'Hamstah-Cloud.zip'},zipFiles(entries));
   }finally{
    aborter=null;busy=false;selecting=selected.size>0;
-   if(live()){if(action!=='download')await load();else draw();status.textContent=done+' of '+items.length+' '+(action==='download'?'included in ZIP':action==='restore'?'restored':'removed')+(done<items.length?' · Some items were skipped':'')}
+   if(live()){if(action!=='download')await load();else syncSelection();status.textContent=done+' of '+items.length+' '+(action==='download'?'included in ZIP':action==='restore'?'restored':'removed')+(done<items.length?' · Some items were skipped':'')}
   }
  }
  async function changeItem(f,action,permanent=false,signal){
@@ -293,7 +310,7 @@ export function showCloud({session,request,isCurrent=()=>true}){
   lookupThumb(f).then(small=>{if(small){setTile(tile,small);background.delete(tile)}});
   if(observer)observer.observe(tile);else{queue.set(tile,f);queueMicrotask(pump)}
  }
- function draw(){observer?.disconnect();queue.clear();background.clear();grid.replaceChildren();heading.textContent=filter==='all'?'All files':filters.querySelector('[data-filter="'+filter+'"]').textContent;for(const b of filters.children)b.setAttribute('aria-pressed',String(b.dataset.filter===filter));const q=search.value.trim().toLowerCase(),items=(filter==='trash'?trashed:files).filter(f=>(filter==='trash'||filter==='all'||kind(f.name)===filter)&&String(f.name||'').toLowerCase().includes(q)).sort((a,b)=>(b.taken||b.modified||b.stamp||0)-(a.taken||a.modified||a.stamp||0));visibleItems=items;selectionState();if(!items.length){const empty=elx('div','cloudEmpty');empty.append(cloudIcon('cloud'),elx('b','',filter==='trash'?'Recently Deleted is empty':files.length?'No matching files':'Your cloud is ready'),elx('small','',filter==='trash'?'Deleted files appear here.':files.length?'Try another filter or search.':'Upload an original photo, video or document to get started.'));grid.append(empty);return}let group='';for(const f of items){const d=f.taken||f.modified||f.stamp||0,label=d?new Date(d).toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'}):'Date unavailable';if(label!==group){group=label;grid.append(elx('h3','cloudDay',label))}const k=kind(f.name),card=btn('',()=>{if(selecting||filter==='trash')toggleItem(f);else if(isPicture(f))gallery(f,items);else details(f)},'cloudCard'),tile=elx('span','cloudTile cloud-'+k,({photo:'▧',video:'▷',audio:'♫',file:'▤'})[k]),meta=elx('span','cloudMeta');meta.append(elx('b','',f.name||'Untitled file'),elx('small','',fmt(f.size)+' · '+(f.taken?'Taken':f.modified?'Modified':'Uploaded')));tile.replaceChildren(cloudIcon(k));card.append(tile,meta,elx('span','cloudMore','···'));attachHold(card,f);if(selecting){card.classList.add('hcSelectable');card.setAttribute('aria-pressed',String(selected.has(f.id)));card.append(elx('span','hcCheck',selected.has(f.id)?'✓':'○'))}grid.append(card);if((k==='photo'||k==='video')&&f.id&&Number(f.ready??1)===1)watchPhoto(tile,f)}setTimeout(pump,350)}
+ function draw(){cards.clear();paintedMode=selecting;observer?.disconnect();queue.clear();background.clear();grid.replaceChildren();heading.textContent=filter==='all'?'All files':filters.querySelector('[data-filter="'+filter+'"]').textContent;for(const b of filters.children)b.setAttribute('aria-pressed',String(b.dataset.filter===filter));const q=search.value.trim().toLowerCase(),items=(filter==='trash'?trashed:files).filter(f=>(filter==='trash'||filter==='all'||kind(f.name)===filter)&&String(f.name||'').toLowerCase().includes(q)).sort((a,b)=>(b.taken||b.modified||b.stamp||0)-(a.taken||a.modified||a.stamp||0));visibleItems=items;selectionState();if(!items.length){const empty=elx('div','cloudEmpty');empty.append(cloudIcon('cloud'),elx('b','',filter==='trash'?'Recently Deleted is empty':files.length?'No matching files':'Your cloud is ready'),elx('small','',filter==='trash'?'Deleted files appear here.':files.length?'Try another filter or search.':'Upload an original photo, video or document to get started.'));grid.append(empty);return}let group='';for(const f of items){const d=f.taken||f.modified||f.stamp||0,label=d?new Date(d).toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'}):'Date unavailable';if(label!==group){group=label;grid.append(elx('h3','cloudDay',label))}const k=kind(f.name),card=btn('',()=>{if(selecting||filter==='trash')toggleItem(f);else if(isPicture(f))gallery(f,items);else details(f)},'cloudCard'),tile=elx('span','cloudTile cloud-'+k,({photo:'▧',video:'▷',audio:'♫',file:'▤'})[k]),meta=elx('span','cloudMeta');meta.append(elx('b','',f.name||'Untitled file'),elx('small','',fmt(f.size)+' · '+(f.taken?'Taken':f.modified?'Modified':'Uploaded')));tile.replaceChildren(cloudIcon(k));card.append(tile,meta,elx('span','cloudMore','···'));attachHold(card,f);cards.set(f,card);if(selecting)paintCard(f,card);grid.append(card);if((k==='photo'||k==='video')&&f.id&&Number(f.ready??1)===1)watchPhoto(tile,f)}setTimeout(pump,350)}
  async function load(){if(busy||!live())return;busy=true;refresh.disabled=true;status.textContent='Syncing your private files…';try{const data=await (await api('GET','')).json();files=[...(data.files||[]),...(data.pending||[])];trashed=data.trash||[];available=Number(data.available)||0;capacity=Number(data.cap)||18000000000;usage();cacheReady.then(cache=>cache?.prune([...files,...trashed].filter(isPicture).map(thumbKey)));draw();status.textContent=files.length+' '+(files.length===1?'item':'items')+' · Private to you'}catch(e){status.textContent=e.message||'Could not load cloud files.'}finally{busy=false;refresh.disabled=false}}
  function isPicture(f){return ['photo','video'].includes(kind(f.name))&&f.id&&Number(f.ready??1)===1}
  function gallery(first,items){
