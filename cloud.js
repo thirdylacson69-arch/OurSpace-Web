@@ -81,7 +81,7 @@ export async function cloudPhotoCache(token){
  };
 }
 
-const photoSessions=new WeakMap();
+const photoSessions=new WeakMap(),gallerySnapshots=new WeakMap();
 // Store-only ZIP (original bytes unchanged). Bounded by the caller.
 function zipFiles(entries){
  let offset=0,centralSize=0;const local=[],central=[],enc=new TextEncoder(),names=new Set();
@@ -102,7 +102,7 @@ const transfers=new WeakMap();
 const OUTBOX='hamstah-outbox-v1';
 function uploader(){
  const worker=globalThis.navigator?.serviceWorker?.controller;
- return worker?.scriptURL?.endsWith('/sw.js?v=271')?worker:null;
+ return worker?.scriptURL?.endsWith('/sw.js?v=272')?worker:null;
 }
 export function connectUploads(session,token,uid,notice){
  if(!globalThis.navigator?.serviceWorker||!globalThis.crypto?.subtle)return;
@@ -295,6 +295,7 @@ export function showCloud({session,request,isCurrent=()=>true,onBackgroundFinish
   }
  }
  async function changeItem(f,action,permanent=false,signal){
+  gallerySnapshots.delete(session);cacheReady.then(cache=>cache?.remove?.(indexKey));
   if(action==='restore'){await api('POST','/'+f.id+'/restore','{}',signal);return}
   if(permanent||Number(f.ready??1)!==1){let more=true;while(more){const v=await (await api('DELETE','/'+f.id+(Number(f.ready??1)!==1?'/cancel':''),undefined,signal)).json();more=!!v.more}}
   else await api('POST','/'+f.id+'/trash','{}',signal);
@@ -308,10 +309,10 @@ export function showCloud({session,request,isCurrent=()=>true,onBackgroundFinish
    try{const result=await Notification.requestPermission();alerts.textContent=result==='granted'?'Notifications enabled':'Notifications off';alerts.disabled=true}
    catch{alerts.textContent='Notifications unavailable'}
   },'hcSelect');
-  hero.append(alerts);
+  pane.insertBefore(alerts,setup);
  }
  const actions=elx('footer','cloudActions'),add=btn('＋  Upload files', ()=>{if(session.uploadState&&!uploading){uploader()?.postMessage({type:OUTBOX,action:'stop',id:session.uploadState.id});return}if(uploading){aborter?.abort();add.disabled=true;status.textContent='Cancelling upload…'}else upload.click()},'cloudPrimary'),refresh=btn('↻',load,'cloudRefresh');refresh.setAttribute('aria-label','Refresh files');add.textContent='Upload';add.prepend(cloudIcon('upload'));const bin=btn('Deleted',()=>{filters.children[filter==='trash'?0:5].click();body.scrollTop=0;pane.scrollTop=0},'hcBin');
- bin.title='Recently Deleted';actions.append(bin,add,refresh,upload);shell.append(head,body,selectionBar,actions);dialog.append(shell);
+ bin.title='Recently Deleted';actions.append(bin,add,refresh,upload);shell.append(head,body,selectionBar,actions);dialog.append(shell);selectionState();
  function usage(){used.textContent=fmt(Math.max(0,capacity-available))+" of "+fmt(capacity);quota.textContent=fmt(available)+' available';fill.style.width=(capacity?Math.min(100,Math.max(0,1-available/capacity)*100):0)+'%'}
  const thumbs=photoSessions.get(session)||new Map();
  photoSessions.set(session,thumbs);
@@ -418,7 +419,7 @@ export function showCloud({session,request,isCurrent=()=>true,onBackgroundFinish
   const stale=files.some(x=>x.id===f.id);
   files=[f,...files.filter(x=>x.id!==f.id)];
   if(!stale)available=Math.max(0,available-file.size);
-  usage();
+  usage();rememberGallery();
   if(isPicture(f)){
    const key=thumbKey(f);
    if(!tasks.has(key)){
@@ -435,8 +436,61 @@ export function showCloud({session,request,isCurrent=()=>true,onBackgroundFinish
   appendCard(f,true);
   grid.prepend(elx('h3','cloudDay hcUploaded','Just uploaded'));
  }
- function draw(){cards.clear();paintedMode=selecting;observer?.disconnect();queue.clear();background.clear();grid.replaceChildren();heading.textContent=filter==='all'?'All files':filters.querySelector('[data-filter="'+filter+'"]').textContent;for(const b of filters.children)b.setAttribute('aria-pressed',String(b.dataset.filter===filter));const q=search.value.trim().toLowerCase(),items=(filter==='trash'?trashed:files).filter(f=>(filter==='trash'||filter==='all'||kind(f.name)===filter)&&String(f.name||'').toLowerCase().includes(q)).sort((a,b)=>(b.taken||b.modified||b.stamp||0)-(a.taken||a.modified||a.stamp||0));visibleItems=items;selectionState();if(!items.length){const empty=elx('div','cloudEmpty');empty.append(cloudIcon('cloud',92),elx('b','',filter==='trash'?'Recently Deleted is empty':files.length?'No matching files':'Your cloud is ready'),elx('small','',filter==='trash'?'Deleted files appear here.':files.length?'Try another filter or search.':'Upload an original photo, video or document to get started.'));grid.append(empty);return}let group='';for(const f of items){const d=f.taken||f.modified||f.stamp||0,label=d?new Date(d).toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'}):'Date unavailable';if(label!==group){group=label;grid.append(elx('h3','cloudDay',label))}appendCard(f,false)}setTimeout(pump,350)}
- async function load(){if(busy||!live())return;busy=true;refresh.disabled=true;status.textContent='Syncing your private files…';try{const data=await (await api('GET','')).json();files=[...(data.files||[]),...(data.pending||[])];trashed=data.trash||[];available=Number(data.available)||0;capacity=Number(data.cap)||18000000000;usage();cacheReady.then(cache=>cache?.prune([...files,...trashed].filter(isPicture).map(thumbKey)));draw();status.textContent=files.length+' '+(files.length===1?'item':'items')+' · Private to you'}catch(e){status.textContent=e.message||'Could not load cloud files.';return false}finally{busy=false;refresh.disabled=false}}
+ function draw(){cards.clear();paintedMode=selecting;observer?.disconnect();queue.clear();background.clear();grid.replaceChildren();heading.textContent=filter==='all'?'All files':filters.querySelector('[data-filter="'+filter+'"]').textContent;for(const b of filters.children)b.setAttribute('aria-pressed',String(b.dataset.filter===filter));const q=search.value.trim().toLowerCase(),items=(filter==='trash'?trashed:files).filter(f=>(filter==='trash'||filter==='all'||kind(f.name)===filter)&&String(f.name||'').toLowerCase().includes(q)).sort((a,b)=>(b.taken||b.modified||b.stamp||0)-(a.taken||a.modified||a.stamp||0));visibleItems=items;selectionState();if(initialLoading&&!items.length){for(let i=0;i<9;i++){const cell=elx('span','hcLoadingCell');cell.setAttribute('aria-hidden','true');grid.append(cell)}return}if(!items.length){const empty=elx('div','cloudEmpty');empty.append(cloudIcon('cloud',92),elx('b','',filter==='trash'?'Recently Deleted is empty':files.length?'No matching files':'Your cloud is ready'),elx('small','',filter==='trash'?'Deleted files appear here.':files.length?'Try another filter or search.':'Upload an original photo, video or document to get started.'));grid.append(empty);return}let group='';for(const f of items){const d=f.taken||f.modified||f.stamp||0,label=d?new Date(d).toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'}):'Date unavailable';if(label!==group){group=label;grid.append(elx('h3','cloudDay',label))}appendCard(f,false)}setTimeout(pump,350)}
+ const indexKey='gallery-index-v1';
+ let initialLoading=true;
+ function rememberGallery(){
+  const snapshot={files:files.slice(),trash:trashed.slice(),available,cap:capacity};
+  gallerySnapshots.set(session,snapshot);
+  cacheReady.then(cache=>{
+   if(!cache||!live())return;
+   const recent=files.filter(f=>Number(f.ready??1)===1).sort((a,b)=>(b.taken||b.modified||b.stamp||0)-(a.taken||a.modified||a.stamp||0)).slice(0,120);
+   const json=JSON.stringify({files:recent,available,cap:capacity});
+   cache.put?.(indexKey,new Blob([json]));
+  }).catch(()=>{});
+ }
+ function applyGallery(data){
+  files=[...(data.files||[]),...(data.pending||[])];trashed=[...(data.trash||[])];
+  available=Number(data.available)||0;capacity=Number(data.cap)||18000000000;
+  usage();draw();
+ }
+ function firstView(){
+  const recent=gallerySnapshots.get(session);
+  if(recent){applyGallery(recent);return}
+  draw();
+  cacheReady.then(async cache=>{
+   const blob=await cache?.get?.(indexKey);
+   if(!blob||!initialLoading||!live())return;
+   const data=JSON.parse(await blob.text());
+   if(initialLoading&&live()&&Array.isArray(data.files)&&data.files.length)applyGallery(data);
+  }).catch(()=>{});
+ }
+ async function load(){
+  if(busy||!live())return;
+  busy=true;refresh.disabled=true;grid.setAttribute('aria-busy','true');
+  if(initialLoading)firstView();
+  status.textContent='Syncing…';
+  try{
+   const response=await call('GET','');
+   if(response.status===401||response.status===403){initialLoading=false;files=[];trashed=[];gallerySnapshots.delete(session);grid.replaceChildren();cacheReady.then(cache=>cache?.remove?.(indexKey));throw Error('Reconnect Hamstah to open Cloud.')}
+   if(!response.ok)throw Error('Could not sync. Tap refresh to retry.');
+   const data=await response.json();
+   if(!live())return;
+   const unchanged=initialLoading&&files.length&&JSON.stringify(files)===JSON.stringify([...(data.files||[]),...(data.pending||[])])&&JSON.stringify(trashed)===JSON.stringify(data.trash||[]);
+   initialLoading=false;
+   if(unchanged){available=Number(data.available)||0;capacity=Number(data.cap)||18000000000;usage()}
+   else applyGallery(data);
+   cacheReady.then(cache=>cache?.prune?.([indexKey,...[...files,...trashed].filter(isPicture).map(thumbKey)]));
+   rememberGallery();
+   status.textContent=files.length+' '+(files.length===1?'item':'items')+' · Private to you';
+  }catch(e){
+   if(!live())return false;
+   if(initialLoading&&!files.length)grid.replaceChildren();
+   initialLoading=false;
+   status.textContent=(files.length?'Last synced copy · ':'')+(e.message||'Could not load cloud files.');
+   return false
+  }finally{busy=false;refresh.disabled=false;grid.setAttribute('aria-busy','false');selectionState()}
+ }
  function isPicture(f){return ['photo','video'].includes(kind(f.name))&&f.id&&Number(f.ready??1)===1}
  function gallery(first,items){
   const pics=items.filter(isPicture),view=elx('dialog','hcViewer'),bar=elx('div','hcTop'),stage=elx('div','hcStage'),foot=elx('div','hcBottom'),name=elx('span'),pos=elx('span'),menu=elx('div','hcMenu'),msg=elx('span','hcMsg');

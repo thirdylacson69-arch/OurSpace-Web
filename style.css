@@ -1436,3 +1436,8 @@ dialog.hcViewer[open]{position:fixed;inset:0;display:grid;grid-template-rows:aut
 .hcViewer .hcSlide video{position:absolute;inset:0;width:100%;height:100%;max-height:none;max-width:none;object-fit:contain;border-radius:0;pointer-events:auto;background:#070708}
 .cloudDialog .hcPhoto.cloud-video{position:relative}
 .cloudDialog .hcPhoto.cloud-video::after{content:'▶';position:absolute;bottom:6px;left:6px;font-size:12px;line-height:22px;width:22px;border-radius:50%;background:#0009;color:white;text-align:center;pointer-events:none}
+
+.cloudDialog .hcSelection[hidden],.cloudDialog .hcSelect[hidden]{display:none!important}
+.cloudDialog .hcLoadingCell{display:block;aspect-ratio:1;border-radius:10px;background:var(--soft)}
+.cloudDialog .cloudGrid.hcList .hcLoadingCell{aspect-ratio:auto;height:54px;grid-column:1/-1}
+.cloudDialog .cloudGrid + .hcSelect{display:block;margin:18px auto 8px;min-height:40px}
