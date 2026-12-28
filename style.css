@@ -426,8 +426,10 @@ main:not(.list) #inbox,main.list #rail{display:none}
 .fileChoices{display:grid;gap:6px;max-height:38dvh;overflow:auto}
 .fileChoices button{text-align:left;overflow-wrap:anywhere}
 .tile.voice{display:flex;align-items:center;gap:9px;padding:6px 10px}
-.tile.voice span:first-child{display:grid;place-items:center;border-radius:50%;width:32px;height:32px;background:#ffbfd8;color:#593044;flex:none}
-.tile.voice progress{flex:1;min-width:0;height:7px;accent-color:#aa4774}
+.tile.voice span:first-child{display:grid;place-items:center;border-radius:50%;width:32px;height:32px;background:color-mix(in srgb,currentColor 10%,transparent);color:inherit;flex:none}
+.tile.voice .voiceHeart{display:block;flex:1 1 0;width:0;min-width:0;height:44px;stroke:currentColor;stroke-linecap:round;stroke-width:2.7;pointer-events:none}
+.voiceHeart line:not([opacity]){opacity:.69}
+.voiceHeart line{transition:opacity .12s linear}
 .tile.voice span:last-child{font-size:12px;font-variant-numeric:tabular-nums}
 #composer #more,#composer #camera{transition:transform .18s,box-shadow .18s}
 #composer #more{background:linear-gradient(145deg,#a6b99a,#698563);box-shadow:inset 0 1px 1px #fff7,0 3px 9px #506c4838;border-radius:10px}

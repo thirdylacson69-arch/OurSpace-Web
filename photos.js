@@ -27,18 +27,40 @@ export function previews(getSession,open){
  const cache=new Map(),queue=[];
  let running=0,epoch=0;
  let playback;
+ function heartWave(){
+  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
+  svg.setAttribute('viewBox','0 0 156 56');svg.setAttribute('preserveAspectRatio','none');
+  svg.setAttribute('aria-hidden','true');svg.setAttribute('class','voiceHeart');
+  const top=[6,10,13,14,12,8,6,8,12,14,13,10,6],bottom=[3,6,9,12,15,18,20,18,15,12,9,6,3];
+  const bars=[];
+  for(let i=0;i<37;i++){
+   const line=document.createElementNS(ns,'line'),x=2+i*152/36,j=i-12;
+   const half=(i<3||i>33?3+i%3:3+(i*7+3)%9)/2;
+   line.setAttribute('x1',x);line.setAttribute('x2',x);
+   line.setAttribute('y1',24.4-(top[j]?top[j]*1.2:half));
+   line.setAttribute('y2',24.4+(bottom[j]?bottom[j]*1.2:half));
+   svg.append(line);bars.push(line);
+  }
+  let last=-1;
+  return {svg,set value(ratio){
+   const n=ratio>0?Math.min(36,Math.floor(ratio*36)):-1;
+   if(last===n)return;
+   for(let i=Math.min(last,n)+1;i<=Math.max(last,n);i++)bars[i].setAttribute('opacity',i<=n?'1':'0.69');
+   last=n;
+  }};
+ }
  function stopAudio(){
   const a=playback;playback=null;
   if(!a)return;
   a.player.pause();if(a.url)URL.revokeObjectURL(a.url);
-  a.button.textContent='▶';a.progress.value=0;
+  a.button.textContent='▶';a.progress.value=0;a.time.textContent=a.durationLabel;
  }
  function voice(tile,message,index,part){
-  const key=message.id+':'+index,button=document.createElement('span'),progress=document.createElement('progress'),time=document.createElement('span');
+  const key=message.id+':'+index,button=document.createElement('span'),progress=heartWave(),time=document.createElement('span');
   const label=n=>Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0');
-  button.textContent='▶';progress.value=0;progress.max=1;time.textContent=message.duration?label(message.duration):'Voice';
-  tile.replaceChildren(button,progress,time);tile.setAttribute('aria-label','Play or pause voice message');
-  if(playback?.key===key){Object.assign(playback,{button,progress,time});button.textContent=playback.player.paused?'▶':'Ⅱ'}
+  button.textContent='▶';progress.value=0;time.textContent=message.duration?label(message.duration):'Voice';
+  const durationLabel=time.textContent;tile.replaceChildren(button,progress.svg,time);tile.setAttribute('aria-label','Play or pause voice message');
+  if(playback?.key===key){Object.assign(playback,{button,progress,time,durationLabel});playback.player.ontimeupdate?.();button.textContent=playback.player.paused?'▶':'Ⅱ'}
   tile.onclick=async e=>{
    e.stopPropagation();
    const session=getSession();if(!session)return;
@@ -50,7 +72,7 @@ export function previews(getSession,open){
      return;
     }
     stopAudio();
-    const player=new Audio();a=playback={key,player,button,progress,time};
+    const player=new Audio();a=playback={key,player,button,progress,time,durationLabel};
     button.textContent='…';
     const blob=part.file?(await session.download(message)).blob:await session.asset(message,index,false);
     if(playback!==a||session!==getSession())return;
@@ -58,7 +80,7 @@ export function previews(getSession,open){
     player.onplay=()=>a.button.textContent='Ⅱ';
     player.onpause=()=>a.button.textContent='▶';
     player.onended=()=>{if(playback===a)stopAudio()};
-    player.ontimeupdate=()=>{if(player.duration>0)a.progress.value=player.currentTime/player.duration;a.time.textContent=label(player.currentTime)};
+    player.ontimeupdate=()=>{if(playback!==a)return;const total=Number.isFinite(player.duration)?player.duration:Number(message.duration);if(total>0)a.progress.value=player.currentTime/total;a.time.textContent=label(player.currentTime)};
     await player.play();
    }catch{if(playback===a){stopAudio();open(message,index)}}
   };
