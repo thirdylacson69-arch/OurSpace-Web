@@ -1,5 +1,5 @@
 import {showMoments,clearPhotoCache} from './moments.js?v=252';
-import {showCloud} from './cloud.js?v=260';
+import {showCloud,cloudPhotoCache} from './cloud.js?v=261';
 import {memories} from './memories.js?v=223';
 import {captures} from './capture.js?v=218';
 import {manilaDay,elapsed} from './clock.js?v=217';
@@ -915,7 +915,7 @@ async function enterLinked({token,uid,peer,anniversary}){
   if(closed)return;closed=true;
   try{if(!remote)await request(endpoint,token,'logout',{},AbortSignal.timeout(6000))}
   catch{notice('Signed out locally. Revoke the browser on your phone too.')}
-  finally{await storedSession('clearIf',token)}
+  finally{await (await session?.photoCache)?.clear().catch(()=>{});await storedSession('clearIf',token)}
  }
  async function revoked(){
   if(closed||cloud!==session)return;
@@ -935,6 +935,7 @@ async function enterLinked({token,uid,peer,anniversary}){
  }};
  session=linked({D,ref,auth,uid,peer,notice,done:()=>finish(false)});
  const activeCloud=session;
+ session.photoCache=cloudPhotoCache(token).catch(()=>null);
  session.driveFetch=async(method,path='',body,signal)=>{
   if(closed||cloud!==activeCloud)throw Error('Your linked session ended.');
   const headers={Authorization:'Bearer '+token,'X-Account':uid};
@@ -953,7 +954,7 @@ async function restore(){
   if(!validSessionToken(saved.token)){await storedSession('clearIf',saved.token);return}
   const account=await request(endpoint,saved.token,'status',{},AbortSignal.timeout(8000));
   if(account.active&&!cloud)await enterLinked({...account,token:saved.token});
- }catch(e){if(e.status===401&&saved)await storedSession('clearIf',saved.token);else notice('Unable to restore session. Reconnect and refresh.')}
+ }catch(e){if(e.status===401&&saved){await (await cloudPhotoCache(saved.token).catch(()=>null))?.clear().catch(()=>{});await storedSession('clearIf',saved.token);}else notice('Unable to restore session. Reconnect and refresh.')}
  finally{restoring=false}
 }
 
@@ -1154,7 +1155,7 @@ $('menu').onclick=()=>{
 };
 $('video').onclick=guard(()=>cloud.start(true));
 $('video').oncontextmenu=e=>{e.preventDefault();if(cloud)panel('Call',btn('Voice call',()=>{close();return cloud.start(false)}),btn('Video call',()=>{close();return cloud.start(true)}))};
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=260',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=261',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
 const chat=document.querySelector('main');
 function route(hash){history.replaceState(null,'','#'+hash)}
 function showChat(){
