@@ -102,7 +102,7 @@ const transfers=new WeakMap();
 const OUTBOX='hamstah-outbox-v1';
 function uploader(){
  const worker=globalThis.navigator?.serviceWorker?.controller;
- return worker?.scriptURL?.endsWith('/sw.js?v=273')?worker:null;
+ return worker?.scriptURL?.endsWith('/sw.js?v=274')?worker:null;
 }
 export function connectUploads(session,token,uid,notice){
  if(!globalThis.navigator?.serviceWorker||!globalThis.crypto?.subtle)return;
@@ -324,8 +324,8 @@ export function showCloud({session,request,isCurrent=()=>true,onBackgroundFinish
  const cacheReady=Promise.resolve(session.photoCache).catch(()=>null),background=new Map(),originals=new Map(),reads=new Map();
  let originalBytes=0;
  const thumbKey=f=>f.id+":"+(f.hash||f.size);
- async function resizePhoto(blob,key,video=blob.type.startsWith("video/")){
-  const url=URL.createObjectURL(blob),source=video?document.createElement('video'):new Image();
+ async function resizePhoto(blob,key,video=blob.type.startsWith("video/"),stream=null){
+  const url=stream?stream.url:URL.createObjectURL(blob),source=video?document.createElement('video'):new Image();
   try{
    if(video){
     source.muted=true;source.playsInline=true;source.preload='auto';
@@ -349,19 +349,84 @@ export function showCloud({session,request,isCurrent=()=>true,onBackgroundFinish
     if(thumbs.size>160)thumbs.delete(thumbs.keys().next().value);
    }
    return small;
-  }finally{URL.revokeObjectURL(url)}
+  }finally{if(stream){source.removeAttribute("src");source.load();stream.release()}else URL.revokeObjectURL(url)}
  }
  async function lookupThumb(f){
   const key=thumbKey(f),small=thumbs.get(key)||await (await cacheReady)?.get(key);
   if(small&&live()){thumbs.set(key,small);if(thumbs.size>240)thumbs.delete(thumbs.keys().next().value)}
   return small;
  }
+ const streams=new Map();
+ function streamSource(f){
+  const worker=globalThis.navigator?.serviceWorker;
+  if(!worker?.controller?.scriptURL.endsWith('/sw.js?v=274')||!globalThis.ReadableStream||!crypto.randomUUID)return null;
+  const key=crypto.randomUUID(),step=Number(f.chunk)||(f.provider?STEP:250000);
+  const size=Number(f.size),mime=MIME[f.name.split('.').pop().toLowerCase()]||'video/mp4';
+  if(!Number.isSafeInteger(step)||step<1||step>8388608||!Number.isSafeInteger(size)||size<1)return null;
+  const parts=new Map(),ctrl=new AbortController();
+  let users=1;
+  const existing=streams.get(thumbKey(f));
+  if(existing)return existing.retain();
+  function part(n){
+   let p=parts.get(n);
+   if(p){parts.delete(n);parts.set(n,p);return p}
+   p={bytes:new Uint8Array(Math.min(step,size-n*step)),length:0,users:0};
+   p.chain=api('GET','/'+f.id+'/'+n,undefined,ctrl.signal).then(r=>{p.reader=r.body.getReader()});
+   parts.set(n,p);
+   return p;
+  }
+  function trim(){
+   for(const [n,p] of parts){
+    if(parts.size<=2)break;
+    if(!p.users){parts.delete(n);p.reader?.cancel().catch(()=>{})}
+   }
+  }
+  async function read(offset,count){
+   const n=Math.floor(offset/step),start=offset%step,p=part(n);
+   p.users++;
+   try{
+    p.chain=p.chain.then(async()=>{
+     while(p.length<=start){
+      const {value,done}=await p.reader.read();
+      if(done||p.length+value.byteLength>p.bytes.length)throw Error('Invalid video length');
+      p.bytes.set(value,p.length);p.length+=value.length;
+     }
+    });
+    await p.chain;
+    return p.bytes.slice(start,Math.min(p.length,start+count)).buffer;
+   }finally{p.users--;trim()}
+  }
+  async function respond(e){
+   const m=e.data,port=e.ports?.[0];
+   if(m?.type!=='hc-video'||m.key!==key||!port||e.source!==worker.controller)return;
+   try{
+    if(!live()||ctrl.signal.aborted)throw Error();
+    if(!m.count){port.postMessage({size,mime});return}
+    if(!Number.isSafeInteger(m.offset)||m.offset<0||m.offset>=size||!Number.isSafeInteger(m.count)||m.count<1||m.count>262144)throw Error();
+    const data=await read(m.offset,m.count);
+    if(!live()||ctrl.signal.aborted)throw Error();
+    port.postMessage(data,[data]);
+   }catch{port.postMessage({error:true})}
+  }
+  const source={url:new URL('./cloud-play/'+key,location.href).href,
+   retain(){users++;return source},
+   release(){if(--users===0)source.close()},
+   close(){ctrl.abort();worker.removeEventListener('message',respond);streams.delete(thumbKey(f));parts.clear()}
+  };
+  worker.addEventListener('message',respond);streams.set(thumbKey(f),source);
+  return source;
+ }
+
  function getThumb(f){
   const key=thumbKey(f);
   if(!tasks.has(key))tasks.set(key,(async()=>{
    const cached=await lookupThumb(f);
    if(cached)return cached;
    if(limited||!live())return;
+   if(kind(f.name)==='video'){
+    const stream=streamSource(f);
+    if(stream)try{return await resizePhoto(null,key,true,stream)}catch{}
+   }
    if(f.size>32000000){
     if(kind(f.name)!=='video')return;
     const chunk=await api('GET','/'+f.id+'/0',undefined,stopPhotos.signal);
@@ -515,7 +580,7 @@ export function showCloud({session,request,isCurrent=()=>true,onBackgroundFinish
    for(const slide of slides.values())place(slide,offset,animate);
   }
   function discard(slide){
-   if(slide.player){slide.player.pause();slide.player.removeAttribute('src');slide.player.load();URL.revokeObjectURL(slide.src)}
+   if(slide.player){slide.player.onerror=null;slide.player.pause();slide.player.removeAttribute('src');slide.player.load();if(slide.stream)slide.stream.release();else URL.revokeObjectURL(slide.src);if(slide.poster)URL.revokeObjectURL(slide.poster)}
    slide.ctrl.abort();slide.node.remove();slides.delete(slide.file);
   }
   function reset(){
@@ -538,7 +603,18 @@ export function showCloud({session,request,isCurrent=()=>true,onBackgroundFinish
     const v=slide.player=elx('video');v.controls=true;v.playsInline=true;v.preload='auto';
     v.onplaying=()=>{if(pics[index]===slide.file)msg.textContent=''};
     v.onerror=()=>{if(pics[index]===slide.file)msg.textContent='Unsupported video. Use ••• to download.'};
-    v.src=slide.src=URL.createObjectURL(blob);
+    if(slide.stream){
+     const poster=thumbs.get(thumbKey(slide.file));
+     if(poster)v.poster=slide.poster=URL.createObjectURL(poster);
+     v.onwaiting=()=>{if(view.open&&pics[index]===slide.file)msg.textContent='Buffering…'};
+     v.onerror=()=>{
+      if(slide.ctrl.signal.aborted||slide.player!==v)return;
+      v.onerror=null;slide.stream.release();slide.stream=null;slide.player=null;
+      slide.fallback=true;slide.loading=null;
+      if(pics[index]===slide.file){msg.textContent='Loading original…';fetchOriginal(slide)}
+     };
+    }
+    v.src=slide.src=slide.stream?slide.stream.url:URL.createObjectURL(blob);
     slide.node.replaceChildren(v);slide.ready=slide.full=true;
     if(pending===slide.file){pending=null;move(pics.indexOf(slide.file)-index)}
     else playSlide(slide);
@@ -557,6 +633,10 @@ export function showCloud({session,request,isCurrent=()=>true,onBackgroundFinish
   function fetchOriginal(slide){
    if(slide.loading)return slide.loading;
    const f=slide.file;
+   if(kind(f.name)==='video'&&!slide.fallback&&!originals.has(thumbKey(f))){
+    const stream=streamSource(f);
+    if(stream){slide.stream=stream;slide.loading=display(slide,null,true);return slide.loading}
+   }
    slide.loading=getBlob(f,slide.ctrl.signal).then(async blob=>{
     if(slide.ctrl.signal.aborted)return;
     slide.blob=blob;
@@ -590,7 +670,7 @@ export function showCloud({session,request,isCurrent=()=>true,onBackgroundFinish
     if(slide.ctrl.signal.aborted)return;
     if(small)await display(slide,small,false);
     else if(tasks.has(key)){const thumb=await tasks.get(key);if(thumb)await display(slide,thumb,false)}
-    if(!slide.ctrl.signal.aborted&&!slide.ready&&(f===pics[index]||f.size<=12000000))fetchOriginal(slide);
+    if(!slide.ctrl.signal.aborted&&!slide.ready&&(f===pics[index]||(kind(f.name)!=="video"&&f.size<=12000000)))fetchOriginal(slide);
    }).catch(()=>{if(!slide.ctrl.signal.aborted)fetchOriginal(slide)});
    return slide;
   }
@@ -780,7 +860,7 @@ export function showCloud({session,request,isCurrent=()=>true,onBackgroundFinish
   if(!active)return;
   if(transfers.get(session)?.dialog===dialog)transfers.delete(session);
   if(session.cloudUpdate===updateRemote)session.cloudUpdate=null;
-  active=false;observer?.disconnect();queue.clear();background.clear();originals.clear();stopPhotos.abort();aborter?.abort();if(previewURL)URL.revokeObjectURL(previewURL);dialog.remove()}
+  active=false;for(const source of streams.values())source.close();observer?.disconnect();queue.clear();background.clear();originals.clear();stopPhotos.abort();aborter?.abort();if(previewURL)URL.revokeObjectURL(previewURL);dialog.remove()}
  function updateRemote(msg){
   if(!live()||uploading)return;
   status.textContent=msg.text;
