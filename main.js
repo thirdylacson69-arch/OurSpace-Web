@@ -1314,7 +1314,7 @@ $('menu').onclick=()=>{
 };
 $('video').onclick=guard(()=>cloud.start(true));
 $('video').oncontextmenu=e=>{e.preventDefault();if(cloud)panel('Call',btn('Voice call',()=>{close();return cloud.start(false)}),btn('Video call',()=>{close();return cloud.start(true)}))};
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=290',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=292',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
 const chat=document.querySelector('main');
 function route(hash){history.replaceState(null,'','#'+hash)}
 function showChat(){
@@ -1406,7 +1406,8 @@ function siteBadge(host){
  ['github.com','GitHub','GH','#25292e'],['spotify.com','Spotify','≋','#138c43'],['t.me','Telegram','➤','#229ed9'],['threads.net','Threads','@','#151515'],['messenger.com','Messenger','ϟ','#654cf6'],['pinterest.com','Pinterest','P','#c91428']];
  return brands.find(([sites])=>sites.split(' ').some(s=>host===s||host.endsWith('.'+s)))||['',host.replace(/^www\./,''),'↗','#536682'];
 }
-function showPortrait(who){
+function showPortrait(who,source){
+ document.querySelectorAll('dialog.portraitView[open]').forEach(d=>d.close());
  if(!cloud)return;
  const profile=cloud.profiles()[who]||{},dialog=el('dialog',null,'portraitView'),face=el('div',null,'portraitPhoto'),links=el('div',null,'portraitLinks');
  const back=btn('←',()=>dialog.close());back.setAttribute('aria-label','Back to profile');
@@ -1446,13 +1447,30 @@ function showPortrait(who){
   dialog.addEventListener('close',cancel,{once:true});
  }
  dialog.append(back,face,links);document.body.append(dialog);
- dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
+ const anchor=source?.closest('#inbox,#sheet')||$('details');
+ const dock=widePanel.matches;
+ const releaseDock=dock&&anchor===$('inbox')?alignStory(dialog,anchor):null;
+ const leave=()=>dialog.close();
+ const escape=e=>{if(e.key==='Escape'&&!document.querySelector('dialog:modal')){e.preventDefault();e.stopImmediatePropagation();leave()}};
+ if(dock){
+  if(anchor===$('details')&&!document.querySelector('main.details'))layout.openDetails();
+  dialog.classList.add('portraitDock');
+  if(anchor===$('inbox'))dialog.classList.add('portraitLeft');
+  dialog.show();
+  document.addEventListener('keydown',escape,true);
+ }else dialog.showModal();
+ widePanel.addEventListener('change',leave);
+ dialog.addEventListener('close',()=>{
+  releaseDock?.();widePanel.removeEventListener('change',leave);
+  document.removeEventListener('keydown',escape,true);
+  dialog.remove();
+ },{once:true});
 }
 function bindPortrait(node,who){
  node.title='View profile photo and links';
  if(!node.closest('button')){node.tabIndex=0;node.setAttribute('role','button');node.setAttribute('aria-label',node.title);
- node.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();showPortrait(who)}}}
- node.onclick=e=>{e.stopPropagation();showPortrait(who)};
+ node.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();showPortrait(who,node)}}}
+ node.onclick=e=>{e.stopPropagation();showPortrait(who,node)};
 }
 bindPortrait($('bigFace'),1);bindPortrait($('ownFace'),0);
 function profiles(){
