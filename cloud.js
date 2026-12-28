@@ -147,38 +147,108 @@ export function showCloud({session,request,isCurrent=()=>true}){
  function isPicture(f){return kind(f.name)==='photo'&&f.id&&Number(f.ready??1)===1}
  function gallery(first,items){
   const pics=items.filter(isPicture),view=elx('dialog','hcViewer'),bar=elx('div','hcTop'),stage=elx('div','hcStage'),foot=elx('div','hcBottom'),name=elx('span'),pos=elx('span'),menu=elx('div','hcMenu'),msg=elx('span','hcMsg');
-  let index=pics.indexOf(first),request=null,original=null,url='',start=null,deleting=false;
+  let index=pics.indexOf(first),request=null,original=null,start=null,deleting=false;
   function control(label,icon,fn){
    const b=btn(icon,fn);b.setAttribute('aria-label',label);b.title=label;return b
   }
   const back=control('Close photo','×',()=>view.close()),more=control('Photo options','•••',()=>toggle(menu.hidden)),prev=control('Previous photo','‹',()=>move(-1)),next=control('Next photo','›',()=>move(1));
-  function toggle(open){menu.hidden=!open;more.setAttribute('aria-expanded',String(open))}
-  function reset(){request?.abort();original=null;if(url)URL.revokeObjectURL(url);url='';stage.replaceChildren()}
-  function move(delta){if(!deleting&&index+delta>=0&&index+delta<pics.length){index+=delta;show()}}
-  async function show(){
-   reset();toggle(false);start=null;
-   const f=pics[index],ctrl=request=new AbortController(),img=elx('img');
+  function toggle(open){if(open){pending=null;msg.textContent=""}menu.hidden=!open;more.setAttribute('aria-expanded',String(open))}
+  const slides=new Map();
+  let pending=null,trimTimer;
+  function place(slide,offset,animate){
+   const x=pics.indexOf(slide.file)-index;
+   slide.node.style.transition=animate?'transform 230ms cubic-bezier(.2,.7,.25,1)':'none';
+   slide.node.style.transform='translate3d(calc('+(100*x)+'% + '+offset+'px),0,0)';
+  }
+  function track(offset=0,animate=true){
+   for(const slide of slides.values())place(slide,offset,animate);
+  }
+  function discard(slide){
+   slide.ctrl.abort();slide.node.remove();slides.delete(slide.file);
+  }
+  function reset(){
+   clearTimeout(trimTimer);pending=null;start=null;
+   for(const slide of slides.values())discard(slide);
+  }
+  function trim(){
+   for(const slide of slides.values()){
+    const n=pics.indexOf(slide.file);
+    if(n<0||Math.abs(n-index)>1)discard(slide);
+   }
+  }
+  async function display(slide,blob,full){
+   const img=elx('img'),src=URL.createObjectURL(blob);
+   img.alt=slide.file.name;img.draggable=false;img.src=src;
+   try{
+    await img.decode();
+    if(slide.ctrl.signal.aborted||(!full&&slide.full))return;
+    slide.node.replaceChildren(img);slide.ready=true;slide.full=full;
+    if(pics[index]===slide.file&&!pending)msg.textContent='';
+    if(pending===slide.file){pending=null;move(pics.indexOf(slide.file)-index)}
+   }finally{URL.revokeObjectURL(src)}
+  }
+  function fetchOriginal(slide){
+   if(slide.loading)return slide.loading;
+   const f=slide.file;
+   slide.loading=getBlob(f,slide.ctrl.signal).then(async blob=>{
+    if(slide.ctrl.signal.aborted)return;
+    slide.blob=blob;
+    if(pics[index]===f)original=blob;
+    await display(slide,blob,true);
+    if(!thumbs.has(thumbKey(f))&&blob.size<=32000000&&!slide.ctrl.signal.aborted)
+     resizePhoto(blob,thumbKey(f)).catch(()=>{});
+   }).catch(e=>{
+    if(slide.ctrl.signal.aborted)return;
+    slide.error=slide.blob?'Cannot display this format. Use ••• to download.':e.message;
+    if(!slide.ready){
+     slide.node.replaceChildren(elx('span','hcFailed',slide.error));slide.ready=true;
+     if(pending===f){pending=null;move(pics.indexOf(f)-index)}
+    }
+    if(pics[index]===f)msg.textContent=slide.error;
+   });
+   return slide.loading;
+  }
+  function prepare(f){
+   if(!f)return;
+   if(slides.has(f))return slides.get(f);
+   const slide={file:f,node:elx('div','hcSlide'),ctrl:new AbortController()};
+   slides.set(f,slide);place(slide,0,false);stage.append(slide.node);
+   const key=thumbKey(f),small=thumbs.get(key)||tasks.get(key);
+   if(small)Promise.resolve(small).then(blob=>display(slide,blob,false)).catch(()=>{
+    if(!slide.ctrl.signal.aborted)fetchOriginal(slide)
+   });
+   else if(f===pics[index]||f.size<=12000000)fetchOriginal(slide);
+   return slide;
+  }
+  function move(delta){
+   if(deleting||!delta)return;
+   const target=pics[index+delta];
+   if(!target){track();return}
+   const slide=prepare(target);
+   if(!slide.ready){
+    pending=target;msg.textContent='Loading…';track();fetchOriginal(slide);return;
+   }
+   pending=null;index+=delta;show(true);
+  }
+  function show(animate=false){
+   toggle(false);start=null;pending=null;
+   const f=pics[index],slide=prepare(f);
+   request=slide.ctrl;original=slide.blob;
    name.textContent=f.name;pos.textContent=(index+1)+' / '+pics.length;
    prev.disabled=index===0;next.disabled=index===pics.length-1;
-   msg.textContent='Loading…';img.alt=f.name;img.draggable=false;
-   const thumb=thumbs.get(thumbKey(f));
-   if(thumb){url=URL.createObjectURL(thumb);img.src=url;stage.append(img)}
-   try{
-    const blob=await getBlob(f,ctrl.signal);
-    if(ctrl.signal.aborted||!live())return;
-    original=blob;if(url)URL.revokeObjectURL(url);
-    url=URL.createObjectURL(blob);img.src=url;stage.replaceChildren(img);
-    await img.decode();if(!ctrl.signal.aborted)msg.textContent='';
-   }catch(e){if(!ctrl.signal.aborted)msg.textContent=original?'Cannot display this format. Use ••• to download.':e.message}
+   msg.textContent=slide.error||(slide.ready?'':'Loading…');
+   track(0,animate);fetchOriginal(slide);
+   prepare(pics[index-1]);prepare(pics[index+1]);
+   clearTimeout(trimTimer);trimTimer=setTimeout(trim,280);
   }
   menu.append(btn('Download original',async()=>{
    const f=pics[index],owner=request;toggle(false);
    try{
     if(!original)msg.textContent='Downloading…';
     const blob=original||await getBlob(f,owner.signal);
-    if(owner.signal.aborted||!live())return;
+    if(owner.signal.aborted||owner!==request||!live())return;
     saveBlob(f,blob);msg.textContent='Download started';
-   }catch(e){if(!owner.signal.aborted)msg.textContent=e.message}
+   }catch(e){if(!owner.signal.aborted&&owner===request)msg.textContent=e.message}
   }),btn('Delete',async()=>{
    if(deleting)return;
    const f=pics[index];toggle(false);deleting=true;more.disabled=true;
@@ -187,7 +257,7 @@ export function showCloud({session,request,isCurrent=()=>true}){
     if(!view.open)return;
     if(deleted===false){msg.textContent=status.textContent;return}
     if(!deleted)return;
-    thumbs.delete(thumbKey(f));pics.splice(index,1);
+    discard(slides.get(f));thumbs.delete(thumbKey(f));pics.splice(index,1);
     if(!pics.length){view.close();return}
     index=Math.min(index,pics.length-1);show();
    }finally{deleting=false;more.disabled=false}
@@ -201,12 +271,32 @@ export function showCloud({session,request,isCurrent=()=>true}){
    if(e.key==='ArrowLeft')move(-1);
    if(e.key==='ArrowRight')move(1);
   });
-  stage.addEventListener('touchstart',e=>{start=e.touches.length===1?e.touches[0]:null},{passive:true});
-  stage.addEventListener('touchcancel',()=>{start=null});
+  stage.addEventListener('touchstart',e=>{
+   if(deleting||e.touches.length!==1||window.visualViewport?.scale>1.01){start=null;track();return}
+   pending=null;toggle(false);
+   const t=e.touches[0];start={x:t.clientX,y:t.clientY,time:e.timeStamp};
+  },{passive:true});
+  stage.addEventListener('touchmove',e=>{
+   if(!start)return;
+   if(e.touches.length!==1){start=null;track();return}
+   const t=e.touches[0],dx=t.clientX-start.x,dy=t.clientY-start.y;
+   if(!start.horizontal){
+    if(Math.max(Math.abs(dx),Math.abs(dy))<5)return;
+    if(Math.abs(dy)>Math.abs(dx)){start=null;return}
+    start.horizontal=true;
+   }
+   const to=prepare(pics[index+(dx<0?1:-1)]);
+   if(to&&!to.ready)fetchOriginal(to);
+   track(to?.ready?dx:Math.sign(dx)*Math.min(36,Math.abs(dx)*.22),false);
+  },{passive:true});
+  stage.addEventListener('touchcancel',()=>{start=null;track()});
   stage.addEventListener('touchend',e=>{
    if(!start)return;
-   const end=e.changedTouches[0],dx=end.clientX-start.clientX,dy=end.clientY-start.clientY;start=null;
-   if(Math.abs(dx)>42&&Math.abs(dx)>1.4*Math.abs(dy))move(dx<0?1:-1)
+   const end=e.changedTouches[0],dx=end.clientX-start.x,dy=end.clientY-start.y;
+   const speed=Math.abs(dx)/Math.max(1,e.timeStamp-start.time);
+   start=null;
+   if(Math.abs(dx)>1.25*Math.abs(dy)&&(Math.abs(dx)>Math.min(80,stage.clientWidth*.2)||(Math.abs(dx)>24&&speed>.45)))move(dx<0?1:-1);
+   else track();
   },{passive:true});
   function cleanup(){reset();view.remove();dialog.removeEventListener('close',dismiss)}
   function dismiss(){view.close();cleanup()}

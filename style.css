@@ -1380,3 +1380,8 @@ dialog.hcViewer[open]{position:fixed;inset:0;display:grid;grid-template-rows:aut
 .hcViewer .hcMenu button{padding:0 20px;text-align:left;background:transparent;font-size:15px;border-radius:0;min-height:50px}
 .hcViewer .hcMenu .hcDelete{color:#ff807a;border-top:1px solid #ffffff26}
 .hcViewer .hcMenu button:hover{background:#ffffff12}
+
+.hcViewer .hcSlide{position:absolute;inset:0;display:grid;place-items:center;will-change:transform;pointer-events:none}
+.hcViewer .hcFailed{max-width:80%;text-align:center;color:#ccc}
+.hcViewer .hcMsg{min-height:20px}
+@media(prefers-reduced-motion:reduce){.hcViewer .hcSlide{transition:none!important}}
