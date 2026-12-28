@@ -2,11 +2,11 @@
 'use strict';
 const BASE=new URL(self.registration.scope);
 const CACHE_PREFIX='ourspace:'+BASE.pathname+':';
-const CACHE=CACHE_PREFIX+"chat-270";
+const CACHE=CACHE_PREFIX+"chat-271";
 const ASSETS=["./call-mute.svg","./call-cam.svg","./call-share.svg","./call-end.svg","./call-accept.svg","./index.html","./memories.js","./capture.js","./workspace.js","./clock.js","./private.js","./send.js","./frame11.webp","./frame12.webp","./frame13.webp","./photos.js","./integration/qr-render.mjs","./integration/opaque-client.mjs","./integration/opaque-database.mjs", "./README.md", "./art/00.webp", "./art/01.webp", "./art/02.webp", "./art/03.webp", "./art/04.webp", "./art/05.webp", "./art/06.webp", "./art/07.webp", "./art/08.webp", "./art/09.webp", "./art/10.webp", "./art/100.webp", "./art/101.webp", "./art/102.webp", "./art/103.webp", "./art/104.webp", "./art/105.webp", "./art/106.webp", "./art/107.webp", "./art/108.webp", "./art/109.webp", "./art/11.webp", "./art/110.webp", "./art/111.webp", "./art/112.webp", "./art/113.webp", "./art/114.webp", "./art/115.webp", "./art/116.webp", "./art/117.webp", "./art/118.webp", "./art/119.webp", "./art/12.webp", "./art/120.webp", "./art/121.webp", "./art/122.webp", "./art/123.webp", "./art/124.webp", "./art/125.webp", "./art/126.webp", "./art/127.webp", "./art/128.webp", "./art/129.webp", "./art/13.webp", "./art/130.webp", "./art/131.webp", "./art/132.webp", "./art/133.webp", "./art/134.webp", "./art/135.webp", "./art/136.webp", "./art/137.webp", "./art/138.webp", "./art/139.webp", "./art/14.webp", "./art/140.webp", "./art/141.webp", "./art/15.webp", "./art/16.webp", "./art/17.webp", "./art/18.webp", "./art/19.webp", "./art/20.webp", "./art/21.webp", "./art/22.webp", "./art/23.webp", "./art/24.webp", "./art/25.webp", "./art/26.webp", "./art/27.webp", "./art/28.webp", "./art/29.webp", "./art/30.webp", "./art/31.webp", "./art/32.webp", "./art/33.webp", "./art/34.webp", "./art/35.webp", "./art/36.webp", "./art/37.webp", "./art/38.webp", "./art/39.webp", "./art/40.webp", "./art/41.webp", "./art/42.webp", "./art/43.webp", "./art/44.webp", "./art/45.webp", "./art/46.webp", "./art/47.webp", "./art/48.webp", "./art/49.webp", "./art/50.webp", "./art/51.webp", "./art/52.webp", "./art/53.webp", "./art/54.webp", "./art/55.webp", "./art/56.webp", "./art/57.webp", "./art/58.webp", "./art/59.webp", "./art/60.webp", "./art/61.webp", "./art/62.webp", "./art/63.webp", "./art/64.webp", "./art/65.webp", "./art/66.webp", "./art/67.webp", "./art/68.webp", "./art/69.webp", "./art/70.webp", "./art/71.webp", "./art/72.webp", "./art/73.webp", "./art/74.webp", "./art/75.webp", "./art/76.webp", "./art/77.webp", "./art/78.webp", "./art/79.webp", "./art/80.webp", "./art/81.webp", "./art/82.webp", "./art/83.webp", "./art/84.webp", "./art/85.webp", "./art/86.webp", "./art/87.webp", "./art/88.webp", "./art/89.webp", "./art/90.webp", "./art/91.webp", "./art/92.webp", "./art/93.webp", "./art/94.webp", "./art/95.webp", "./art/96.webp", "./art/97.webp", "./art/98.webp", "./art/99.webp", "./hamstah-128.png", "./hamstah-192.png", "./hamstah-512.png", "./moments.js", "./cloud.js", "./local.js", "./location.js", "./main.js", "./manifest.json", "./media.js", "./online.js", "./pin.js", "./rtc.js", "./style.css"];
 const urls=ASSETS.map(path=>{
  const url=new URL(path,BASE);
- if(/\.(html|css|js|mjs)$/.test(path)||path==='./manifest.json')url.searchParams.set('v','270');
+ if(/\.(html|css|js|mjs)$/.test(path)||path==='./manifest.json')url.searchParams.set('v','271');
  return url.href;
 });
 self.addEventListener('install',event=>{
@@ -72,11 +72,20 @@ async function sendState(msg){
  try{activePort?.postMessage(msg)}catch{}
  const pages=await self.clients.matchAll({type:'window'});
  for(const page of pages)if(page.url.startsWith(BASE.href))page.postMessage({type:TAG,...msg});
- if(!msg.end&&!msg.ready&&Date.now()-lastNotice<1200)return;
+ if(!msg.end&&!msg.ready&&!msg.waiting&&Date.now()-lastNotice<1200)return;
  lastNotice=Date.now();
  if(self.Notification?.permission!=='denied')try{
   await self.registration.showNotification('Hamstah Cloud',{tag:TAG,body:msg.text,silent:true,icon:'./hamstah-192.png',data:{cloudUpload:true}});
  }catch{}
+}
+let wakeUpload;
+function backoff(signal,delay){
+ return new Promise(resolve=>{
+  const finish=()=>{clearTimeout(timer);wakeUpload=null;signal.removeEventListener('abort',finish);resolve()};
+  const timer=setTimeout(finish,delay);wakeUpload=finish;
+  signal.addEventListener('abort',finish,{once:true});
+  if(signal.aborted)finish();
+ });
 }
 async function transfer(job,signal){
  let info,saved=0,skipped=0,committed=false;
@@ -118,23 +127,38 @@ async function transfer(job,signal){
   async function request(method,path,body){
    guard();
    if((await sessionToken())!==token)throw new DOMException('Session ended','AbortError');
+   const timeout=new AbortController(),abort=()=>timeout.abort();
+   signal.addEventListener('abort',abort,{once:true});
+   const timer=setTimeout(abort,90000);
+   try{
+   guard();
    const response=await fetch('https://hamstah-drive.thirdylacson69.workers.dev/web/files'+path,{
     method,headers:{Authorization:'Bearer '+token,'X-Account':info.uid,'Content-Type':method==='PUT'?'application/octet-stream':'application/json'},
-    body,signal,redirect:'error',cache:'no-store'});
+    body,signal:timeout.signal,redirect:'error',cache:'no-store'});
    if(!response.ok&&!(path===''&&response.status===409))throw Error('Cloud '+response.status);
    return response;
+   }catch(e){if(!signal.aborted&&(e.name==='AbortError'||e.name==='TypeError'))throw Error('Network interrupted');throw e}
+   finally{clearTimeout(timer);signal.removeEventListener('abort',abort)}
   }
   const total=info.files.length;
   for(let i=info.next;i<total;i++){
    const meta=info.files[i];
    const progress=async bytes=>sendState({id:info.id,ready:i===info.next&&bytes===0&&i===0,text:'Uploading '+(i+1)+' / '+total+' · '+Math.min(99,Math.floor(100*(i+bytes/meta.size)/total))+'% · Background ready'});
-   await progress(0);
+   let failures=0;
+   for(;;){
+    guard();
+    try{
+    await progress(info.confirmed||0);
    const reservation=await request('POST','',JSON.stringify(meta));
-   if(reservation.status===409)skipped++;
+   if(reservation.status===409){if(info.finishing)saved++;else skipped++;}
    else{
     const slot=await reservation.json(),step=Number(slot.chunk)||6000000;
     if(!Number.isSafeInteger(step)||step<1||step>8388608||!slot.id)throw Error('Invalid reservation');
-    for(let n=Number(slot.next)||0;n*step<meta.size;n++){
+    const next=Number(slot.next||0);
+    if(!Number.isSafeInteger(next)||next<0||next>Math.ceil(meta.size/step))throw Error('Invalid position');
+    info.confirmed=Math.min(next*step,meta.size);
+    if(next)await progress(info.confirmed);
+    for(let n=next;n*step<meta.size;n++){
      const start=n*step,end=Math.min(meta.size,start+step),parts=[];
      for(let j=Math.floor(start/BLOCK);j*BLOCK<end;j++){
       guard();
@@ -143,11 +167,25 @@ async function transfer(job,signal){
       parts.push(data.slice(Math.max(0,start-j*BLOCK),end-j*BLOCK));
      }
      await request('PUT','/'+slot.id+'/'+n,new Blob(parts));
-     await progress(end);
+     failures=0;info.confirmed=end;
+     await checkpoint();await progress(end);
     }
+    info.finishing=true;await checkpoint();
     await request('POST','/'+slot.id+'/finish','{}');saved++;
     activePort?.postMessage({published:i,meta,slot,step});
    }
+    break;
+    }catch(err){
+     guard();
+     if(!/^(Network interrupted|Cloud (408|409|500|502|503|504))$/.test(err.message)&&err.name!=='TypeError')throw err;
+     if(err.message==='Cloud 409'&&failures>=6)throw err;
+     const pc=Math.min(99,Math.floor(100*(i+(info.confirmed||0)/meta.size)/total));
+     await sendState({id:info.id,waiting:true,text:'Waiting to reconnect · '+pc+'% · Auto-resume on'});
+     if(failures===0)try{await self.registration.sync?.register(TAG)}catch{}
+     await backoff(signal,Math.min(30000,1500*Math.pow(2,Math.min(failures++,5))));
+    }
+   }
+   info.confirmed=0;info.finishing=false;
    info.next=i+1;info.saved=saved;info.skipped=skipped;
    await checkpoint();
    await storage(TAG,'queue','readwrite',s=>{for(let j=0;j*BLOCK<meta.size;j++)s.delete(info.id+'/'+i+'/'+j)});
@@ -183,13 +221,15 @@ self.addEventListener('message',e=>{
   port.postMessage({accepted:true});
   e.waitUntil(start({...m,port}).catch(()=>{}));
  }else if(m.action==='resume'){
+  if(wakeUpload)wakeUpload();
   if(lastProgress)e.source.postMessage({type:TAG,...lastProgress});
   e.waitUntil(start().catch(()=>{}));
  }
 });
-self.addEventListener('sync',e=>{if(e.tag===TAG)e.waitUntil(start())});
+self.addEventListener('sync',e=>{if(e.tag===TAG){if(wakeUpload)wakeUpload();e.waitUntil(start())}});
 self.addEventListener('notificationclick',e=>{
  if(!e.notification.data?.cloudUpload)return;
  e.notification.close();
  e.waitUntil(self.clients.matchAll({type:'window'}).then(pages=>pages[0]?.focus()||self.clients.openWindow(BASE.href)));
 });
+

@@ -102,7 +102,7 @@ const transfers=new WeakMap();
 const OUTBOX='hamstah-outbox-v1';
 function uploader(){
  const worker=globalThis.navigator?.serviceWorker?.controller;
- return worker?.scriptURL?.endsWith('/sw.js?v=270')?worker:null;
+ return worker?.scriptURL?.endsWith('/sw.js?v=271')?worker:null;
 }
 export function connectUploads(session,token,uid,notice){
  if(!globalThis.navigator?.serviceWorker||!globalThis.crypto?.subtle)return;
@@ -110,9 +110,12 @@ export function connectUploads(session,token,uid,notice){
   .then(bytes=>crypto.subtle.digest('SHA-256',bytes)).then(bytes=>Array.from(new Uint8Array(bytes)).join('-'));
  session.queueKey=key;session.queueUid=uid;
  const resume=()=>uploader()?.postMessage({type:OUTBOX,action:'resume'});
+ let timer;
  const updates=e=>{
   if(e.data?.type!==OUTBOX)return;
   session.uploadState=e.data.end?null:e.data;
+  clearTimeout(timer);
+  if(session.uploadState)timer=setTimeout(resume,45000);
   if(!transfers.has(session)){
    if(session.cloudUpdate)session.cloudUpdate(e.data);
    else if(e.data.end)notice(e.data.text);
@@ -122,6 +125,7 @@ export function connectUploads(session,token,uid,notice){
  navigator.serviceWorker.addEventListener('controllerchange',resume);
  window.addEventListener('online',resume);
  session.disconnectUploads=()=>{
+  clearTimeout(timer);
   navigator.serviceWorker.removeEventListener('message',updates);
   navigator.serviceWorker.removeEventListener('controllerchange',resume);
   window.removeEventListener('online',resume);
@@ -674,12 +678,27 @@ export function showCloud({session,request,isCurrent=()=>true,onBackgroundFinish
     const next=chosen[i+1];
     prepared=next&&next.size<=16777216&&globalThis.crypto?.subtle?fastHash(next,signal).catch(()=>null):null;
     status.textContent=prefix+'Uploading '+file.name;
-    const meta={name:file.name,size:file.size,hash,taken:0,modified:file.lastModified||0},
-    res=await call('POST','',JSON.stringify(meta),signal);if(res.status===409){skipped++;continue}if(!res.ok)throw Error(res.status===507?'Shared cloud is full.':res.status===503?'Storage safety check unavailable.':'Upload reservation failed ('+res.status+').');const slot=await res.json(),step=Number(slot.chunk)||STEP;for(let n=Number(slot.next)||0;n<Math.ceil(file.size/step);n++){if(signal.aborted)throw new DOMException('Cancelled','AbortError');const part=file.slice(n*step,Math.min(file.size,(n+1)*step)),r=await call('PUT','/'+slot.id+'/'+n,part,signal);if(!r.ok)throw Error(r.status===429?'Daily upload allowance reached. Retry later.':'Upload stopped ('+r.status+').');status.textContent=prefix+'Uploading '+file.name+' · '+Math.round(Math.min(file.size,(n+1)*step)/file.size*100)+'%'}const done=await call('POST','/'+slot.id+'/finish','{}',signal);if(!done.ok)throw Error('Upload could not be finalized.');
+    const meta={name:file.name,size:file.size,hash,taken:0,modified:file.lastModified||0};
+    let failures=0,confirmed=0,finishing=false;
+    for(;;){
+    try{
+    const res=await call('POST','',JSON.stringify(meta),signal);if(res.status===409){if(finishing)saved++;else skipped++;break}if([408,500,502,503,504].includes(res.status))throw new TypeError('Connection interrupted');if(!res.ok)throw Error(res.status===507?'Shared cloud is full.':res.status===503?'Storage safety check unavailable.':'Upload reservation failed ('+res.status+').');const slot=await res.json(),step=Number(slot.chunk)||STEP;for(let n=Number(slot.next)||0;n<Math.ceil(file.size/step);n++){if(signal.aborted)throw new DOMException('Cancelled','AbortError');const part=file.slice(n*step,Math.min(file.size,(n+1)*step)),r=await call('PUT','/'+slot.id+'/'+n,part,signal);if([408,409,500,502,503,504].includes(r.status))throw new TypeError('Connection interrupted');if(!r.ok)throw Error(r.status===429?'Daily upload allowance reached. Retry later.':'Upload stopped ('+r.status+').');failures=0;confirmed=Math.min(file.size,(n+1)*step);status.textContent=prefix+'Uploading '+file.name+' · '+Math.round(Math.min(file.size,(n+1)*step)/file.size*100)+'%'}finishing=true;const done=await call('POST','/'+slot.id+'/finish','{}',signal);if([408,409,500,502,503,504].includes(done.status))throw new TypeError('Connection interrupted');if(!done.ok)throw Error('Upload could not be finalized.');
     if(!live())break;
     saved++;
     publishUpload(file,meta,slot,step);
     status.textContent=saved+' uploaded · '+file.name;
+    break;
+    }catch(err){
+     if(signal.aborted||!live()||err.name!=='TypeError')throw err;
+     status.textContent=prefix+'Waiting to reconnect · '+Math.floor(100*confirmed/file.size)+'%';
+     await new Promise(resolve=>{
+      const wake=()=>{clearTimeout(timer);globalThis.removeEventListener?.('online',wake);signal.removeEventListener('abort',wake);resolve()};
+      const timer=setTimeout(wake,Math.min(30000,1500*Math.pow(2,Math.min(failures++,5))));
+      globalThis.addEventListener?.('online',wake,{once:true});signal.addEventListener('abort',wake,{once:true});
+     });
+     if(signal.aborted)throw new DOMException('Cancelled','AbortError');
+    }
+    }
    }
   }catch(e){error=e.name==='AbortError'?'Upload cancelled. Select the same file to resume.':e.message||'Upload interrupted.'}
   finally{
@@ -708,3 +727,4 @@ export function showCloud({session,request,isCurrent=()=>true,onBackgroundFinish
  session.cloudUpdate=updateRemote;
  document.body.append(dialog);dialog.showModal();active=true;load().then(()=>{if(session.uploadState)updateRemote(session.uploadState)});return dialog;
 }
+
