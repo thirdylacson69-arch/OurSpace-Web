@@ -114,13 +114,14 @@ export function memories({$,el,btn,panel,close,send,notice,current,dates}){
   cache[name]=job;
   try{return await job}catch(e){if(start===epoch){delete cache[name];delete cache.catalog};throw e}
  }
- function stop(){
+ let reader;
+ function stop(){reader?.dispose();
   epoch++;loading=false;player?.pause();preview?.pause();player=preview=null;
   avatar.classList.remove('vinyl','buffering');
   for(const k of ['theme','clip'])cache[k]?.then(url=>URL.revokeObjectURL(url),()=>{});
   cache={};
  }
- function pause(){player?.pause();preview?.pause()}
+ function pause(){reader?.pause();player?.pause();preview?.pause()}
  async function music(){
   if(loading)return;
   if(player&&!player.paused){player.pause();return}
@@ -139,7 +140,64 @@ export function memories({$,el,btn,panel,close,send,notice,current,dates}){
   }catch(e){if(start===epoch)notice(e.name==='NotAllowedError'?'Tap the portrait again to play the theme song.':'Could not play the theme song. Tap to retry.')}
   finally{if(start===epoch){loading=false;avatar.classList.remove('buffering')}}
  }
+ function narrator(host,bar,tl){
+  const synth=window.speechSynthesis,box=el('div',null,'filmVoice'),picker=el('select');
+  const parts=[];
+  for(const node of host.querySelectorAll('section h2,section p')){
+   for(const text of node.textContent.replace(/([.!?])\s+/g,'$1\n').split(/\n+/).filter(Boolean))
+    for(const chunk of text.match(/.{1,175}(?:\s+|$)|.{1,175}/gu)||[])parts.push({node,text:chunk.trim()});
+  }
+  let active=false,at=0,serial=0,voices=[],currentLine,rate=.9,dead=false,track,volume,utter;
+  const play=btn('▶ Listen',()=>active?pauseReading():start()),again=btn('↺',()=>{pauseReading();at=0;start()}),speed=btn('0.9×',()=>{rate=rate===.9?1:rate===1?1.1:rate===1.1?.8:.9;speed.textContent=rate+'×';if(active){pauseReading();start()}});
+  picker.setAttribute('aria-label','Offline voice');again.setAttribute('aria-label','Replay story');speed.setAttribute('aria-label','Narration speed');
+  box.append(play,again,speed,picker);bar.after(box);
+  function populate(){
+   if(active||dead)return;
+   const old=picker.value;
+   const rank=v=>/female|samantha|ava\b|zira|aria\b|karen|moira|tessa|serena|victoria|joanna|hazel|susan|siri.*woman/i.test(v.name.replace(/\bmale\b/gi,''))?1:0;
+   voices=(synth?.getVoices()||[]).filter(v=>v.localService&&(tl?/^(fil|tl)(-|_|$)/i:/^en(-|_|$)/i).test(v.lang)).sort((a,b)=>rank(b)-rank(a));
+   picker.replaceChildren(...voices.map(v=>{const o=el('option',v.name);o.value=v.voiceURI;return o}));
+   if(voices.some(v=>v.voiceURI===old))picker.value=old;
+   if(!voices.length)picker.append(el('option',tl?'Install offline Filipino voice':'Install offline English voice'));
+   play.disabled=again.disabled=picker.disabled=!voices.length;
+  }
+  function pauseReading(){
+   serial++;if(active)synth.cancel();active=false;utter=null;
+   currentLine?.classList.remove('speaking');currentLine=null;
+   if(track){try{track.volume=volume}catch{}track=null}
+   play.textContent=at?'▶ Resume':'▶ Listen';
+  }
+  function next(id){
+   if(dead||id!==serial)return;
+   if(!host.isConnected||!$('sheet').open||document.hidden||at>=parts.length){if(at>=parts.length)at=0;pauseReading();return}
+   const {node,text}=parts[at],voice=voices[picker.selectedIndex];
+   if(node!==currentLine){
+    currentLine?.classList.remove('speaking');currentLine=node;node.classList.add('speaking');
+    node.scrollIntoView({block:'start',behavior:'smooth'});
+   }
+   const u=utter=new SpeechSynthesisUtterance(text);
+   u.voice=voice;u.lang=voice.lang;u.rate=rate;u.pitch=1.03;u.volume=.88;
+   u.onend=()=>{if(serial===id&&utter===u){at++;setTimeout(()=>next(id),parts[at]?.node===node?115:425)}};
+   u.onerror=()=>{if(serial===id){pauseReading();play.textContent='Retry'}};
+   try{synth.speak(u)}catch{u.onerror()}
+  }
+  function duck(audio){if(active&&audio&&audio!==track){track=audio;volume=track.volume;try{track.volume=.14}catch{track=null}}}
+  function start(){
+   if(!voices.length||dead)return;
+   if(at>=parts.length)at=0;
+   active=true;play.textContent='Ⅱ Pause';
+   duck(preview);
+   player?.pause();next(++serial);
+  }
+  picker.onchange=()=>{if(active){pauseReading();start()}};
+  populate();synth?.addEventListener('voiceschanged',populate);
+  const observer=new MutationObserver(()=>{if(!host.isConnected)dispose()});
+  observer.observe($('body'),{childList:true});
+  function dispose(){if(dead)return;dead=true;pauseReading();observer.disconnect();synth?.removeEventListener('voiceschanged',populate);box.remove()}
+  return {dispose,duck,pause:pauseReading,playing:()=>active};
+ }
  async function story(){
+  reader?.dispose();
   const host=el('div',null,'book'),bar=el('div',null,'filmBar'),title=el('strong','Our Story');
   let tl=false,data;
   const back=btn('‹',close),lang=btn('Tagalog',()=>{tl=!tl;draw()});
@@ -149,7 +207,7 @@ export function memories({$,el,btn,panel,close,send,notice,current,dates}){
   if(!host.isConnected||!$('sheet').open)return;
   lang.disabled=false;
   function draw(){
-   preview?.pause();
+   reader?.dispose();preview?.pause();
    title.textContent=tl?'Kuwento Nila':'Our Story';
    back.setAttribute('aria-label',tl?'Bumalik sa chat':'Back to chat');
    lang.textContent=tl?'English':'Tagalog';
@@ -181,8 +239,8 @@ export function memories({$,el,btn,panel,close,send,notice,current,dates}){
       play.disabled=true;
       try{
        if(!audio.src)audio.src=await load('clip');
-       if(!card.isConnected||!$('sheet').open)return;
-       player?.pause();preview=audio;await audio.play();
+       if(!card.isConnected||!$('sheet').open||document.hidden)return;
+       player?.pause();preview=audio;reader?.duck(audio);await audio.play();
       }catch{clock.textContent='Tap to retry';audio.removeAttribute('src')}finally{play.disabled=false}
      });
      play.setAttribute('aria-label','Play');
@@ -192,11 +250,11 @@ export function memories({$,el,btn,panel,close,send,notice,current,dates}){
      card.append(el('h3',tl?'Ang Theme Song Nila':'Their Theme Song'),el('span',mediaState()?.slots.story?.name||'Tibok · Earl Agustin'),el('p',data.reason[tl?0:1]),row);host.append(card);
     }
    });
-   host.append(btn('Anniversary date',dates));host.scrollTop=0;$('sheet').scrollTop=0;
+   host.append(btn('Anniversary date',dates));host.scrollTop=0;$('sheet').scrollTop=0;reader=narrator(host,bar,tl);
   }
   draw();
  }
- $('sheet').addEventListener('close',()=>preview?.pause());
+ $('sheet').addEventListener('close',()=>{reader?.dispose();preview?.pause()});
  document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
  return {stickers,story,music,stop,pause};
 }
