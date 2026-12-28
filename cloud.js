@@ -102,7 +102,7 @@ const transfers=new WeakMap();
 const OUTBOX='hamstah-outbox-v1';
 function uploader(){
  const worker=globalThis.navigator?.serviceWorker?.controller;
- return worker?.scriptURL?.endsWith('/sw.js?v=274')?worker:null;
+ return worker?.scriptURL?.endsWith('/sw.js?v=275')?worker:null;
 }
 export function connectUploads(session,token,uid,notice){
  if(!globalThis.navigator?.serviceWorker||!globalThis.crypto?.subtle)return;
@@ -359,7 +359,7 @@ export function showCloud({session,request,isCurrent=()=>true,onBackgroundFinish
  const streams=new Map();
  function streamSource(f){
   const worker=globalThis.navigator?.serviceWorker;
-  if(!worker?.controller?.scriptURL.endsWith('/sw.js?v=274')||!globalThis.ReadableStream||!crypto.randomUUID)return null;
+  if(!worker?.controller?.scriptURL.endsWith('/sw.js?v=275')||!globalThis.ReadableStream||!crypto.randomUUID)return null;
   const key=crypto.randomUUID(),step=Number(f.chunk)||(f.provider?STEP:250000);
   const size=Number(f.size),mime=MIME[f.name.split('.').pop().toLowerCase()]||'video/mp4';
   if(!Number.isSafeInteger(step)||step<1||step>8388608||!Number.isSafeInteger(size)||size<1)return null;
@@ -409,6 +409,12 @@ export function showCloud({session,request,isCurrent=()=>true,onBackgroundFinish
    }catch{port.postMessage({error:true})}
   }
   const source={url:new URL('./cloud-play/'+key,location.href).href,
+   async warm(){
+    const end=Math.min(size,step,262144);
+    for(let pos=0;pos<end&&live()&&!ctrl.signal.aborted&&source.warming;){
+     const data=await read(pos,end-pos);pos+=data.byteLength;
+    }
+   },
    retain(){users++;return source},
    release(){if(--users===0)source.close()},
    close(){ctrl.abort();worker.removeEventListener('message',respond);streams.delete(thumbKey(f));parts.clear()}
@@ -583,7 +589,25 @@ export function showCloud({session,request,isCurrent=()=>true,onBackgroundFinish
    if(slide.player){slide.player.onerror=null;slide.player.pause();slide.player.removeAttribute('src');slide.player.load();if(slide.stream)slide.stream.release();else URL.revokeObjectURL(slide.src);if(slide.poster)URL.revokeObjectURL(slide.poster)}
    slide.ctrl.abort();slide.node.remove();slides.delete(slide.file);
   }
+  let ahead,heatTimer;
+  function releaseNext(){
+   clearTimeout(heatTimer);
+   if(ahead){ahead.warming=false;ahead.release();ahead=null}
+  }
+  function warmNext(){
+   releaseNext();
+   const f=pics[index+1];
+   if(!f||kind(f.name)!=='video'||slides.get(f)?.player||originals.has(thumbKey(f)))return;
+   heatTimer=setTimeout(()=>{
+    if(!view.open||!live()||pics[index+1]!==f)return;
+    const stream=streamSource(f);
+    if(!stream)return;
+    ahead=stream;stream.warming=true;
+    stream.warm().catch(()=>{if(ahead===stream)releaseNext()});
+   },180);
+  }
   function reset(){
+   releaseNext();
    clearTimeout(trimTimer);pending=null;start=null;
    for(const slide of slides.values())discard(slide);
   }
@@ -693,7 +717,7 @@ export function showCloud({session,request,isCurrent=()=>true,onBackgroundFinish
    msg.textContent=slide.error||(slide.ready?'':'Loading…');
    for(const other of slides.values())if(other!==slide&&other.player)other.player.pause();
    track(0,animate);if(slide.player)playSlide(slide);else fetchOriginal(slide);
-   prepare(pics[index-1]);prepare(pics[index+1]);
+   prepare(pics[index-1]);prepare(pics[index+1]);warmNext();
    clearTimeout(trimTimer);trimTimer=setTimeout(trim,280);
   }
   menu.append(btn('Download original',async()=>{
