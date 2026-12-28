@@ -1371,7 +1371,9 @@ dialog.hcViewer[open]{position:fixed;inset:0;display:grid;grid-template-rows:aut
 .hcViewer button{background:#ffffff1c;color:white;min-width:44px;min-height:44px;padding:0;border-radius:50%;font-size:28px;line-height:1}
 .hcViewer .hcTop button:last-child{font-size:16px;letter-spacing:1px}
 .hcViewer .hcStage{display:grid;grid-template:100% / 100%;min-height:0;overflow:hidden;touch-action:pan-y pinch-zoom;-webkit-touch-callout:none;user-select:none}
-.hcViewer .hcStage img{width:100%;height:100%;object-fit:contain;pointer-events:none;border-radius:0}
+.hcViewer .hcStage{position:relative;place-items:center;min-width:0}
+.hcViewer .hcTop span{flex:1;min-width:0;text-align:center;font-size:13px}
+.hcViewer .hcStage img{position:absolute;inset:0;margin:auto;width:100%;height:100%;max-width:none;max-height:none;object-position:center;object-fit:contain;pointer-events:none;border-radius:0}
 .hcViewer .hcBottom{justify-content:center;gap:24px;font-size:14px;font-variant-numeric:tabular-nums}
 .hcViewer .hcMsg{text-align:center;color:#ddd;font-size:14px}
 .hcViewer .hcMenu:not([hidden]){position:absolute;right:14px;top:calc(58px + env(safe-area-inset-top));background:#29292d;box-shadow:0 6px 22px #0008;border-radius:16px;overflow:hidden;display:grid}
