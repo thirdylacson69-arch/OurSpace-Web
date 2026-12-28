@@ -1,5 +1,5 @@
 import {showMoments,clearPhotoCache} from './moments.js?v=252';
-import {showCloud,cloudPhotoCache} from './cloud.js?v=268';
+import {showCloud,cloudPhotoCache,stopCloudUpload} from './cloud.js?v=269';
 import {memories} from './memories.js?v=223';
 import {captures} from './capture.js?v=218';
 import {manilaDay,elapsed} from './clock.js?v=217';
@@ -67,7 +67,7 @@ new MutationObserver(()=>{
 }).observe($('recents'),{childList:true});
 const layout=workspace({$,portrait,pictures,describe,gallery,session:()=>cloud,handlers:{
  regular(){if(cloud?.locked)exitPrivate();else{$('search').value='';syncComposer();onlyPins=false;render(true)}},
- account:profiles,custom:customize,mediaBtn:showGallery,cloud:()=>{const owner=cloud;if(!owner?.driveFetch){notice('Sign in to open Hamstah Cloud.');return}showCloud({session:owner,request:owner.driveFetch,isCurrent:()=>cloud===owner})}
+ account:profiles,custom:customize,mediaBtn:showGallery,cloud:()=>{const owner=cloud;if(!owner?.driveFetch){notice('Sign in to open Hamstah Cloud.');return}showCloud({session:owner,onBackgroundFinish:notice,request:owner.driveFetch,isCurrent:()=>cloud===owner})}
 }});
 let viewerURL='',viewSequence=0,closeMoments;
 function clearViewer(){
@@ -859,7 +859,7 @@ $('spin').onclick=()=>{
 function switchMode(session){
   stopSelection();
  book.stop();capture.stop();
-  sideMedia?.close();gallery.clear();clearPhotoCache();clearViewer();cloud=session;clearTimeout(clockTimer);layout.reset();$('relock').hidden=true;$('body').replaceChildren();refreshProfile();if(session)showChat();version++;rows=[];reset();$('draft').value=$('search').value='';syncComposer();onlyPins=false;
+  sideMedia?.close();gallery.clear();clearPhotoCache();clearViewer();if(cloud!==session)stopCloudUpload(cloud);cloud=session;clearTimeout(clockTimer);layout.reset();$('relock').hidden=true;$('body').replaceChildren();refreshProfile();if(session)showChat();version++;rows=[];reset();$('draft').value=$('search').value='';syncComposer();onlyPins=false;
   $('video').hidden=!cloud;$('more').hidden=false;$('lockchat').hidden=!cloud;
   $('status').textContent=cloud?'Your partner':'On this device';render(true);
 }
@@ -912,7 +912,7 @@ async function enterLinked({token,uid,peer,anniversary}){
  await storedSession('set',{token});
  let session,closed=false;
  async function finish(remote){
-  if(closed)return;closed=true;
+  if(closed)return;closed=true;stopCloudUpload(session);
   try{if(!remote)await request(endpoint,token,'logout',{},AbortSignal.timeout(6000))}
   catch{notice('Signed out locally. Revoke the browser on your phone too.')}
   finally{await (await session?.photoCache)?.clear().catch(()=>{});await storedSession('clearIf',token)}
@@ -1155,7 +1155,7 @@ $('menu').onclick=()=>{
 };
 $('video').onclick=guard(()=>cloud.start(true));
 $('video').oncontextmenu=e=>{e.preventDefault();if(cloud)panel('Call',btn('Voice call',()=>{close();return cloud.start(false)}),btn('Video call',()=>{close();return cloud.start(true)}))};
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=268',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=269',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
 const chat=document.querySelector('main');
 function route(hash){history.replaceState(null,'','#'+hash)}
 function showChat(){
