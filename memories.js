@@ -140,45 +140,59 @@ export function memories({$,el,btn,panel,close,send,notice,current,dates}){
   finally{if(start===epoch){loading=false;avatar.classList.remove('buffering')}}
  }
  async function story(){
-  const host=el('div',null,'book'),switcher=el('div',null,'packRow');
-  let tl=false;
-  panel('Our Story',switcher,host);host.append(el('p','Opening our story…'));
-  let data;
+  const host=el('div',null,'book'),bar=el('div',null,'filmBar'),title=el('strong','Our Story');
+  let tl=false,data;
+  const back=btn('‹',close),lang=btn('Tagalog',()=>{tl=!tl;draw()});
+  back.setAttribute('aria-label','Back to chat');lang.disabled=true;
+  bar.append(back,title,lang);panel('Our Story',bar,host);host.append(el('p','Opening our story…'));
   try{data=await load('pages')}catch{if(host.isConnected)host.replaceChildren(btn('Retry opening Our Story',story),btn('Anniversary date',dates));return}
   if(!host.isConnected||!$('sheet').open)return;
+  lang.disabled=false;
   function draw(){
    preview?.pause();
-   $('title').textContent=tl?'Kuwento Nila':'Our Story';
-   switcher.replaceChildren(...['English','Tagalog'].map((label,i)=>{
-    const b=btn(label,()=>{tl=!!i;draw()});b.setAttribute('aria-pressed',tl===!!i);return b;
-   }));
-   host.replaceChildren(el('small',$('days').textContent),el('h2','Thirdy & Jaz'));
+   title.textContent=tl?'Kuwento Nila':'Our Story';
+   back.setAttribute('aria-label',tl?'Bumalik sa chat':'Back to chat');
+   lang.textContent=tl?'English':'Tagalog';
+   const cover=el('div',null,'filmCover'),first=data.photos.find(p=>/roleplay/i.test(p[1]))||data.photos.find(p=>p[0]===4&&/first photo/i.test(p[1]));
+   if(first){const img=el('img');img.alt=first[tl?2:1];const url=URL.createObjectURL(new Blob([Uint8Array.from(atob(first[3]),c=>c.charCodeAt(0))],{type:'image/webp'}));img.onload=img.onerror=()=>URL.revokeObjectURL(url);img.src=url;cover.append(img)}
+   cover.append(el('small',(tl?'MULA':'SINCE')+'  /  21 MAR 2025'),el('h2','Thirdy & Jaz'),el('span',tl?'Nagsimula sa ice candy':'It started with ice candy'));
+   host.replaceChildren(cover);
+   const dec=tl?'DIS':'DEC',jan=tl?'ENE':'JAN',datesList=['2024',dec+' 06, 2024',dec+' 06, 2024','',(tl?'HULING':'LATE')+' 2024 – '+jan+' 2025',dec+' 18, 2024',jan+' – FEB 2025','MAR 21, 2025','MAR 2025','MAR 30, 2025'];
    data[tl?'TAGALOG':'CHAPTERS'].forEach(([title,body],i)=>{
-    const section=el('section');section.append(el('small',(tl?'KABANATA ':'CHAPTER ')+String(i+1).padStart(2,'0')),el('h2',title));
+    const section=el('section');host.append(section);section.append(el('small',(tl?'EKSENA ':'SCENE ')+String(i+1).padStart(2,'0')+(datesList[i]?'    /    '+datesList[i]:'')),el('h2',title));
     const paragraphs=body.split('\n\n');
     if(i===4)section.append(el('p',paragraphs.shift()));
     const photo=([,en,fil,src])=>{
      const fig=el('figure'),img=el('img');img.alt=tl?fil:en;img.loading='lazy';const url=URL.createObjectURL(new Blob([Uint8Array.from(atob(src),c=>c.charCodeAt(0))],{type:'image/webp'}));img.onload=img.onerror=()=>URL.revokeObjectURL(url);img.loading='eager';img.src=url;
-     fig.append(img,el('figcaption',img.alt));section.append(fig);
+     const strip=el('div',null,'filmFrame');strip.append(img);fig.append(strip,el('figcaption',img.alt));section.append(fig);
     };
     const photos=data.photos.filter(p=>p[0]===i);
     if(i===4&&photos.length)photo(photos.shift());
     section.append(el('p',paragraphs.join('\n\n')));photos.forEach(photo);
     if(i===7){
      const card=el('aside',null,'songCard'),audio=el('audio');
-     audio.controls=true;audio.onplay=()=>player?.pause();
-     const play=btn('▶  '+(mediaState()?.slots.story?.name||'Story audio'),async()=>{
+     const row=el('div',null,'filmPlayer'),track=el('div'),seek=el('input'),clock=el('small','0:00 / —');
+     seek.type='range';seek.min=0;seek.max=1;seek.value=0;seek.step=.1;seek.disabled=true;seek.setAttribute('aria-label','Seek');
+     const time=n=>Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0');
+     const update=()=>{if(Number.isFinite(audio.duration)){seek.disabled=false;seek.max=audio.duration;seek.value=audio.currentTime;clock.textContent=time(audio.currentTime)+' / '+time(audio.duration)}};
+     audio.ontimeupdate=audio.onloadedmetadata=update;seek.oninput=()=>audio.currentTime=Number(seek.value);
+     const play=btn('▶',async()=>{
+      if(!audio.paused){audio.pause();return}
       play.disabled=true;
       try{
-       audio.src=await load('clip');if(!card.isConnected||!$('sheet').open)return;
-       preview=audio;play.hidden=true;card.append(audio);await audio.play();
-      }catch{play.disabled=false;if(!play.hidden)play.textContent='Retry audio'}
+       if(!audio.src)audio.src=await load('clip');
+       if(!card.isConnected||!$('sheet').open)return;
+       player?.pause();preview=audio;await audio.play();
+      }catch{clock.textContent='Tap to retry';audio.removeAttribute('src')}finally{play.disabled=false}
      });
-     card.append(el('h3',tl?'Ang Theme Song Nila':'Their Theme Song'),el('p',data.reason[tl?0:1]),play);section.append(card);
+     play.setAttribute('aria-label','Play');
+     audio.onplaying=()=>{play.textContent='Ⅱ';play.setAttribute('aria-label','Pause')};
+     audio.onpause=audio.onended=()=>{play.textContent='▶';play.setAttribute('aria-label','Play')};
+     track.append(seek,clock);row.append(play,track);
+     card.append(el('h3',tl?'Ang Theme Song Nila':'Their Theme Song'),el('span',mediaState()?.slots.story?.name||'Tibok · Earl Agustin'),el('p',data.reason[tl?0:1]),row);host.append(card);
     }
-    host.append(section);
    });
-   host.append(btn('Anniversary date',dates));$('sheet').scrollTop=0;
+   host.append(btn('Anniversary date',dates));host.scrollTop=0;$('sheet').scrollTop=0;
   }
   draw();
  }
