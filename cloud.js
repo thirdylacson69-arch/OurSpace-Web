@@ -614,7 +614,11 @@ export function showCloud({session,request,isCurrent=()=>true,onBackgroundFinish
   const pics=items.filter(isPicture),view=elx('dialog','hcViewer'),bar=elx('div','hcTop'),stage=elx('div','hcStage'),foot=elx('div','hcBottom'),name=elx('span'),pos=elx('span'),menu=elx('div','hcMenu'),msg=elx('span','hcMsg');
   let index=pics.indexOf(first),request=null,original=null,start=null,deleting=false;
   function control(label,icon,fn){
-   const b=btn(icon,fn);b.setAttribute('aria-label',label);b.title=label;return b
+   const paths={'×':'M6 6l12 12M6 18L18 6','‹':'M15 5l-7 7 7 7','›':'M9 5l7 7-7 7','•••':'M5 12h.1M12 12h.1M19 12h.1','▶Ⅱ':'M5 5v14l9-7zM17 6v12M21 6v12'};
+   const b=btn('',fn),svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),path=document.createElementNS(svg.namespaceURI,'path');
+   svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
+   path.setAttribute('d',paths[icon]);path.setAttribute('stroke-width',icon==='•••'?'3.6':'2');
+   svg.append(path);b.append(svg);b.setAttribute('aria-label',label);b.title=label;return b
   }
   const back=control('Close photo','×',()=>view.close()),more=control('Photo options','•••',()=>toggle(menu.hidden)),prev=control('Previous photo','‹',()=>move(-1)),next=control('Next photo','›',()=>move(1));
   function toggle(open){if(open){pending=null;msg.textContent=""}menu.hidden=!open;more.setAttribute('aria-expanded',String(open))}
@@ -622,9 +626,6 @@ export function showCloud({session,request,isCurrent=()=>true,onBackgroundFinish
   let pending=null,trimTimer;
   let lastTouch=-Infinity,scale=1,tx=0,ty=0,pinch=null,pan=null,lastTap=null,mouse=null;
   const current=()=>slides.get(pics[index])?.node.querySelector('img,video');
-  const zoomOut=control('Zoom out','−',()=>magnify(scale/1.5));
-  const zoomIn=control('Zoom in','+',()=>magnify(scale*1.5));
-  const normal=control('Reset zoom','1×',()=>magnify(1));
   const playback=control('Play or pause video','▶Ⅱ',()=>{
    const m=current();if(m?.tagName==='VIDEO'){if(m.paused)m.play().catch(()=>{});else m.pause()}
   });
@@ -642,8 +643,6 @@ export function showCloud({session,request,isCurrent=()=>true,onBackgroundFinish
    }
    stage.classList.toggle('zoomed',scale>1);
    playback.hidden=scale===1||m?.tagName!=='VIDEO';
-   normal.textContent=Number(scale.toFixed(1))+'×';
-   zoomIn.disabled=scale>=5;zoomOut.disabled=scale<=1;
   }
   function magnify(z,x=0,y=0,dx=0,dy=0){
    if(!current())return;
@@ -713,7 +712,8 @@ export function showCloud({session,request,isCurrent=()=>true,onBackgroundFinish
    magnify(scale*Math.exp(-clamp(e.deltaY,140)*.0025),p.x,p.y);
   },{passive:false});
   stage.addEventListener('dblclick',e=>{
-   if(performance.now()-lastTouch<650||e.sourceCapabilities?.firesTouchEvents||e.target.tagName==='VIDEO')return;
+   if(performance.now()-lastTouch<650||e.sourceCapabilities?.firesTouchEvents||(e.target.tagName==='VIDEO'&&e.clientY>stage.getBoundingClientRect().bottom-64))return;
+   e.preventDefault();
    const p=point(e);magnify(scale>1?1:2.5,p.x,p.y);
   });
   stage.addEventListener('pointerdown',e=>{
@@ -891,12 +891,13 @@ export function showCloud({session,request,isCurrent=()=>true,onBackgroundFinish
     index=Math.min(index,pics.length-1);show();
    }finally{deleting=false;more.disabled=false}
   },'hcDelete'));
-  bar.append(back,name,more);foot.append(prev,zoomOut,normal,zoomIn,playback,pos,next);view.append(bar,stage,msg,foot,menu);
+  bar.append(back,name,more);foot.append(prev,pos,playback,next);view.append(bar,stage,msg,foot,menu);
   view.setAttribute('aria-label','Cloud photos');msg.setAttribute('role','status');
-  view.addEventListener('click',e=>{if(!menu.contains(e.target)&&e.target!==more)toggle(false)});
+  view.addEventListener('click',e=>{if(!menu.contains(e.target)&&!more.contains(e.target))toggle(false)});
   view.addEventListener('keydown',e=>{
    e.stopPropagation();
    if(e.key==='Escape'){e.preventDefault();if(menu.hidden)view.close();else toggle(false)}
+   if(!e.ctrlKey&&!e.metaKey&&menu.hidden&&['+','=','-','0'].includes(e.key)){e.preventDefault();magnify(e.key==='0'?1:e.key==='-'?scale/1.5:scale*1.5)}
    if(e.key==='ArrowLeft')move(-1);
    if(e.key==='ArrowRight')move(1);
   });

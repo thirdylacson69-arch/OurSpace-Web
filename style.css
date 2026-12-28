@@ -1448,11 +1448,18 @@ dialog.hcViewer[open]{position:fixed;inset:0;display:grid;grid-template-rows:aut
 .hcViewer .hcStage.zoomed:active{cursor:grabbing}
 .hcViewer .hcStage.zoomed video{pointer-events:none}
 .hcViewer .hcSlide{overflow:hidden}
-.hcViewer .hcBottom{gap:clamp(4px,1.6vw,14px);padding-inline:4px;flex-wrap:wrap}
-.hcViewer .hcBottom button[aria-label="Reset zoom"],.hcViewer .hcBottom button[aria-label="Play or pause video"]{font-size:14px;border-radius:16px;padding:0 5px}
-.hcViewer .hcBottom button:disabled{opacity:.4}
-.hcViewer .hcBottom span{min-width:44px;text-align:center}
-@media(max-width:375px){.hcViewer .hcBottom span{width:100%;order:-1;font-size:12px}}
+
+.hcViewer .hcBottom{gap:8px;padding:6px 12px 12px;flex-wrap:nowrap}
+.hcViewer :is(.hcTop,.hcBottom) button:not([hidden]){display:grid;place-items:center;width:44px;height:44px;flex:none;padding:0;background:#ffffff12;border:1px solid #ffffff14;border-radius:50%;transition:background .15s,transform .15s}
+.hcViewer :is(.hcTop,.hcBottom) button[hidden]{display:none}
+.hcViewer button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.hcViewer .hcBottom span{min-width:64px;text-align:center;font:500 13px/1.4 system-ui;font-variant-numeric:tabular-nums;color:#e6e7eb}
+.hcViewer .hcBottom button:disabled{opacity:.3}
+.hcViewer .hcTop span{font:500 14px/1.4 system-ui}
+.hcViewer :is(.hcTop,.hcBottom) button:enabled:active{transform:scale(.93);background:#ffffff32}
+.hcViewer button:focus-visible{outline:2px solid #b4d6ff;outline-offset:2px}
+@media(hover:hover){.hcViewer :is(.hcTop,.hcBottom) button:enabled:hover{background:#ffffff26}}
+
 
 @keyframes hcRotate{to{transform:rotate(360deg)}}
 .cloudDialog .hcPull.spinning:not([hidden]),.cloudDialog .cloudRefresh.spinning{font-size:0}
