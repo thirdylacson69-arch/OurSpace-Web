@@ -1453,3 +1453,7 @@ dialog.hcViewer[open]{position:fixed;inset:0;display:grid;grid-template-rows:aut
 .hcViewer .hcBottom button:disabled{opacity:.4}
 .hcViewer .hcBottom span{min-width:44px;text-align:center}
 @media(max-width:375px){.hcViewer .hcBottom span{width:100%;order:-1;font-size:12px}}
+
+@keyframes hcRotate{to{transform:rotate(360deg)}}
+.cloudDialog .hcPull.spinning:not([hidden]),.cloudDialog .cloudRefresh.spinning{font-size:0}
+.cloudDialog .hcPull.spinning::before,.cloudDialog .cloudRefresh.spinning::before{content:"";display:inline-block;width:18px;height:18px;border:2.5px solid var(--accent);border-right-color:transparent;border-radius:50%;vertical-align:middle;animation:hcRotate .72s linear infinite}

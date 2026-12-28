@@ -356,8 +356,8 @@ export function showCloud({session,request,isCurrent=()=>true,onBackgroundFinish
   if(pull?.started&&e.cancelable)e.preventDefault();
   resetPull();
   if(!run)return;
-  refreshing=true;hint.textContent='Refreshing…';hint.hidden=false;
-  try{await load()}finally{refreshing=false;hint.hidden=true}
+  refreshing=true;hint.classList.add('spinning');hint.textContent='Refreshing…';hint.hidden=false;
+  try{await load()}finally{refreshing=false;hint.classList.remove("spinning");hint.hidden=true}
  },{passive:false});
  function usage(){used.textContent=fmt(Math.max(0,capacity-available))+" of "+fmt(capacity);quota.textContent=fmt(available)+' available';fill.style.width=(capacity?Math.min(100,Math.max(0,1-available/capacity)*100):0)+'%'}
  const thumbs=photoSessions.get(session)||new Map();
@@ -584,7 +584,7 @@ export function showCloud({session,request,isCurrent=()=>true,onBackgroundFinish
  }
  async function load(){
   if(busy||!live())return;
-  busy=true;refresh.disabled=true;status.setAttribute('aria-busy','true');
+  busy=true;refresh.classList.add('spinning');refresh.disabled=true;status.setAttribute('aria-busy','true');
   if(initialLoading)firstView();
   status.textContent='Syncing…';
   try{
@@ -607,7 +607,7 @@ export function showCloud({session,request,isCurrent=()=>true,onBackgroundFinish
    initialLoading=false;
    status.textContent=(files.length?'Last synced copy · ':'')+(e.message||'Could not load cloud files.');
    return false
-  }finally{busy=false;refresh.disabled=false;status.setAttribute('aria-busy','false');selectionState()}
+  }finally{busy=false;refresh.classList.remove('spinning');refresh.disabled=false;status.setAttribute('aria-busy','false');selectionState()}
  }
  function isPicture(f){return ['photo','video'].includes(kind(f.name))&&f.id&&Number(f.ready??1)===1}
  function gallery(first,items){
