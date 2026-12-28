@@ -316,6 +316,49 @@ export function showCloud({session,request,isCurrent=()=>true,onBackgroundFinish
  }
  const actions=elx('footer','cloudActions'),add=btn('＋  Upload files', ()=>{if(session.uploadState&&!uploading){uploader()?.postMessage({type:OUTBOX,action:'stop',id:session.uploadState.id});return}if(uploading){aborter?.abort();add.disabled=true;status.textContent='Cancelling upload…'}else upload.click()},'cloudPrimary'),refresh=btn('↻',load,'cloudRefresh');refresh.setAttribute('aria-label','Refresh files');add.textContent='Upload';add.prepend(cloudIcon('upload'));const bin=btn('Deleted',()=>{filters.children[filter==='trash'?0:5].click();body.scrollTop=0;pane.scrollTop=0},'hcBin');
  bin.title='Recently Deleted';actions.append(bin,add,refresh,upload);shell.append(head,body,selectionBar,actions);dialog.append(shell);selectionState();
+ // Use the Cloud scroll surface, never the page or the media viewer.
+ const hint=elx('div','hcPull');
+ hint.setAttribute('role','status');hint.hidden=true;
+ shell.insertBefore(hint,body);
+ let pull=null,refreshing=false;
+ const canPull=()=>dialog.open&&live()&&!busy&&!selecting&&!uploading&&!session.uploadState&&!refreshing;
+ function resetPull(){
+  pull=null;
+  if(!refreshing)hint.hidden=true;
+ }
+ body.addEventListener('touchstart',e=>{
+  resetPull();
+  if(!canPull()||e.touches.length!==1||window.visualViewport?.scale>1.01||
+     e.target.closest('input,textarea,select,summary,details,[contenteditable]'))return;
+  const scroller=e.target.closest('.hcPane,.hcSide');
+  if(body.scrollTop>0||(scroller&&scroller.scrollTop>0))return;
+  const t=e.touches[0];
+  pull={x:t.clientX,y:t.clientY,id:t.identifier,scroller,started:false,armed:false};
+ },{passive:true});
+ body.addEventListener('touchmove',e=>{
+  if(!pull)return;
+  const t=e.touches[0];
+  if(!canPull()||e.touches.length!==1||t.identifier!==pull.id||body.scrollTop>0||
+     pull.scroller?.scrollTop>0||!e.cancelable)return resetPull();
+  const dx=Math.abs(t.clientX-pull.x),dy=t.clientY-pull.y;
+  if(!pull.started&&Math.max(dx,Math.abs(dy))<6)return;
+  if(!pull.started&&(dy<=0||dx>dy*.8))return resetPull();
+  e.preventDefault();
+  pull.started=true;
+  const armed=dy>=72;
+  if(hint.hidden||armed!==pull.armed)hint.textContent=armed?'Release to refresh':'↓  Pull to refresh';
+  pull.armed=armed;hint.hidden=false;
+ },{passive:false});
+ body.addEventListener('touchcancel',resetPull,{passive:true});
+ dialog.addEventListener('close',resetPull);
+ body.addEventListener('touchend',async e=>{
+  const run=pull?.armed&&!e.touches.length&&canPull();
+  if(pull?.started&&e.cancelable)e.preventDefault();
+  resetPull();
+  if(!run)return;
+  refreshing=true;hint.textContent='Refreshing…';hint.hidden=false;
+  try{await load()}finally{refreshing=false;hint.hidden=true}
+ },{passive:false});
  function usage(){used.textContent=fmt(Math.max(0,capacity-available))+" of "+fmt(capacity);quota.textContent=fmt(available)+' available';fill.style.width=(capacity?Math.min(100,Math.max(0,1-available/capacity)*100):0)+'%'}
  const thumbs=photoSessions.get(session)||new Map();
  photoSessions.set(session,thumbs);
@@ -547,7 +590,7 @@ export function showCloud({session,request,isCurrent=()=>true,onBackgroundFinish
   try{
    const response=await call('GET','');
    if(response.status===401||response.status===403){initialLoading=false;files=[];trashed=[];gallerySnapshots.delete(session);grid.replaceChildren();cacheReady.then(cache=>cache?.remove?.(indexKey));throw Error('Reconnect Hamstah to open Cloud.')}
-   if(!response.ok)throw Error('Could not sync. Tap refresh to retry.');
+   if(!response.ok)throw Error('Could not sync. Try again.');
    const data=await response.json();
    if(pressedUntil>Date.now())await new Promise(resolve=>setTimeout(resolve,pressedUntil-Date.now()));
    if(!live())return;

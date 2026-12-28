@@ -1441,3 +1441,10 @@ dialog.hcViewer[open]{position:fixed;inset:0;display:grid;grid-template-rows:aut
 .cloudDialog .hcLoadingCell{display:block;aspect-ratio:1;border-radius:10px;background:var(--soft)}
 .cloudDialog .cloudGrid.hcList .hcLoadingCell{aspect-ratio:auto;height:54px;grid-column:1/-1}
 .cloudDialog .cloudGrid + .hcSelect{display:block;margin:18px auto 8px;min-height:40px}
+
+/* Cloud pull-to-refresh */
+.cloudDialog .cloudBody,.cloudDialog .hcPane,.cloudDialog .hcSide{overscroll-behavior-y:contain}
+.cloudDialog .hcPull:not([hidden]){display:block;flex:none;text-align:center;color:var(--accent);background:var(--soft);font-size:13px;font-weight:600;padding:9px 0;pointer-events:none}
+@media (pointer:coarse),(hover:none) and (max-width:900px){
+ .cloudDialog .cloudActions .cloudRefresh{display:none}
+}
