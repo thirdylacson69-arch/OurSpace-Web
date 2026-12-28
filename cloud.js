@@ -102,7 +102,7 @@ const transfers=new WeakMap();
 const OUTBOX='hamstah-outbox-v1';
 function uploader(){
  const worker=globalThis.navigator?.serviceWorker?.controller;
- return worker?.scriptURL?.endsWith('/sw.js?v=272')?worker:null;
+ return worker?.scriptURL?.endsWith('/sw.js?v=273')?worker:null;
 }
 export function connectUploads(session,token,uid,notice){
  if(!globalThis.navigator?.serviceWorker||!globalThis.crypto?.subtle)return;
@@ -261,13 +261,16 @@ export function showCloud({session,request,isCurrent=()=>true,onBackgroundFinish
   if(busy||Number(f.ready??1)!==1)return;
   selecting=true;if(selected.has(f.id))selected.delete(f.id);else selected.add(f.id);syncSelection(f)
  }
+ let pressedUntil=0;
  function attachHold(card,f){
   let timer,start,suppress=false;
   const clear=()=>{clearTimeout(timer);start=null};
-  card.addEventListener('pointerdown',e=>{if(!e.isPrimary||e.button!==0||busy)return;suppress=false;start=[e.clientX,e.clientY];timer=setTimeout(()=>{suppress=true;toggleItem(f)},480)});
+  card.addEventListener('pointerdown',e=>{if(!e.isPrimary||e.button!==0)return;suppress=false;
+   if(busy){if(isPicture(f))pressedUntil=Date.now()+450;return}
+   start=[e.clientX,e.clientY];timer=setTimeout(()=>{suppress=true;toggleItem(f)},480)});
   card.addEventListener('pointermove',e=>{if(start&&Math.hypot(e.clientX-start[0],e.clientY-start[1])>10)clear()});
   for(const ev of ['pointerup','pointercancel','pointerleave'])card.addEventListener(ev,clear);
-  card.addEventListener('contextmenu',e=>{e.preventDefault();clear();if(!suppress){suppress=true;toggleItem(f)}});
+  card.addEventListener('contextmenu',e=>{e.preventDefault();clear();if(!busy&&!suppress){suppress=true;toggleItem(f)}});
   card.addEventListener('click',e=>{if(suppress){e.stopImmediatePropagation();e.preventDefault();suppress=false}},true)
  }
  async function bulk(action){
@@ -384,7 +387,7 @@ export function showCloud({session,request,isCurrent=()=>true,onBackgroundFinish
   }
  }
  function pump(){
-  if(!dialog.open)return;
+  if(!dialog.open||loadingGallery)return;
   while(working<2&&live()){
    const visible=queue.size>0;
    if(!visible&&(loadingGallery||limited||document.hidden||globalThis.navigator?.connection?.saveData||backgroundCount>=24||backgroundBytes>=32000000))return;
@@ -467,7 +470,7 @@ export function showCloud({session,request,isCurrent=()=>true,onBackgroundFinish
  }
  async function load(){
   if(busy||!live())return;
-  busy=true;refresh.disabled=true;grid.setAttribute('aria-busy','true');
+  busy=true;refresh.disabled=true;status.setAttribute('aria-busy','true');
   if(initialLoading)firstView();
   status.textContent='Syncing…';
   try{
@@ -475,6 +478,7 @@ export function showCloud({session,request,isCurrent=()=>true,onBackgroundFinish
    if(response.status===401||response.status===403){initialLoading=false;files=[];trashed=[];gallerySnapshots.delete(session);grid.replaceChildren();cacheReady.then(cache=>cache?.remove?.(indexKey));throw Error('Reconnect Hamstah to open Cloud.')}
    if(!response.ok)throw Error('Could not sync. Tap refresh to retry.');
    const data=await response.json();
+   if(pressedUntil>Date.now())await new Promise(resolve=>setTimeout(resolve,pressedUntil-Date.now()));
    if(!live())return;
    const unchanged=initialLoading&&files.length&&JSON.stringify(files)===JSON.stringify([...(data.files||[]),...(data.pending||[])])&&JSON.stringify(trashed)===JSON.stringify(data.trash||[]);
    initialLoading=false;
@@ -489,7 +493,7 @@ export function showCloud({session,request,isCurrent=()=>true,onBackgroundFinish
    initialLoading=false;
    status.textContent=(files.length?'Last synced copy · ':'')+(e.message||'Could not load cloud files.');
    return false
-  }finally{busy=false;refresh.disabled=false;grid.setAttribute('aria-busy','false');selectionState()}
+  }finally{busy=false;refresh.disabled=false;status.setAttribute('aria-busy','false');selectionState()}
  }
  function isPicture(f){return ['photo','video'].includes(kind(f.name))&&f.id&&Number(f.ready??1)===1}
  function gallery(first,items){
@@ -577,7 +581,12 @@ export function showCloud({session,request,isCurrent=()=>true,onBackgroundFinish
    const slide={file:f,node:elx('div','hcSlide'),ctrl:new AbortController()};
    slides.set(f,slide);place(slide,0,false);stage.append(slide.node);
    const key=thumbKey(f);
-   (thumbs.get(key)?Promise.resolve(thumbs.get(key)):lookupThumb(f)).then(async small=>{
+   const cached=thumbs.get(key);
+   if(cached){
+    display(slide,cached,false).catch(()=>{if(!slide.ctrl.signal.aborted)fetchOriginal(slide)});
+    return slide;
+   }
+   lookupThumb(f).then(async small=>{
     if(slide.ctrl.signal.aborted)return;
     if(small)await display(slide,small,false);
     else if(tasks.has(key)){const thumb=await tasks.get(key);if(thumb)await display(slide,thumb,false)}
