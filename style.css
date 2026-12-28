@@ -1498,3 +1498,8 @@ dialog.hcViewer[open]{position:fixed;inset:0;display:grid;grid-template-rows:aut
 #sheet .filmVoice button:nth-child(2){width:44px;font-size:21px}
 #sheet .filmVoice :disabled{opacity:.65}
 #sheet .book .speaking{background:#4eaf9833;border-radius:6px;scroll-margin-top:28px;transition:background .25s}
+
+#sheet #body>.filmVoice{display:flex!important;visibility:visible;position:relative;flex:0 0 auto;align-items:center;z-index:2}
+#sheet #body>.filmVoice>button:first-child{display:inline-flex!important;align-items:center;justify-content:center;flex:none;color:#fff;background:#895923;opacity:1;white-space:nowrap}
+#sheet #body>.filmNote:not([hidden]){display:block;flex:none;text-align:center;background:#191612;color:#ffe9c8;font:13px/1.4 system-ui;padding:4px 12px 10px}
+@media(max-width:420px){#sheet #body>.filmVoice{flex-wrap:wrap}#sheet #body>.filmVoice select{flex-basis:100%;height:34px;min-height:34px}}

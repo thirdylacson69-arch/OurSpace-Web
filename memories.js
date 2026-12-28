@@ -140,17 +140,17 @@ export function memories({$,el,btn,panel,close,send,notice,current,dates}){
   }catch(e){if(start===epoch)notice(e.name==='NotAllowedError'?'Tap the portrait again to play the theme song.':'Could not play the theme song. Tap to retry.')}
   finally{if(start===epoch){loading=false;avatar.classList.remove('buffering')}}
  }
- function narrator(host,bar,tl){
-  const synth=window.speechSynthesis,box=el('div',null,'filmVoice'),picker=el('select');
+ function narrator(host,bar,tl,box,play,status){
+  const synth=window.speechSynthesis,picker=el('select');
   const parts=[];
   for(const node of host.querySelectorAll('section h2,section p')){
    for(const text of node.textContent.replace(/([.!?])\s+/g,'$1\n').split(/\n+/).filter(Boolean))
     for(const chunk of text.match(/.{1,175}(?:\s+|$)|.{1,175}/gu)||[])parts.push({node,text:chunk.trim()});
   }
   let active=false,at=0,serial=0,voices=[],currentLine,rate=.9,dead=false,track,volume,utter;
-  const play=btn('▶ Listen',()=>active?pauseReading():start()),again=btn('↺',()=>{pauseReading();at=0;start()}),speed=btn('0.9×',()=>{rate=rate===.9?1:rate===1?1.1:rate===1.1?.8:.9;speed.textContent=rate+'×';if(active){pauseReading();start()}});
+  play.onclick=()=>{if(active)return pauseReading();populate();if(voices.length)start()};const again=btn('↺',()=>{pauseReading();at=0;start()}),speed=btn('0.9×',()=>{rate=rate===.9?1:rate===1?1.1:rate===1.1?.8:.9;speed.textContent=rate+'×';if(active){pauseReading();start()}});
   picker.setAttribute('aria-label','Offline voice');again.setAttribute('aria-label','Replay story');speed.setAttribute('aria-label','Narration speed');
-  box.append(play,again,speed,picker);bar.after(box);
+  box.replaceChildren(play,again,speed,picker);
   function populate(){
    if(active||dead)return;
    const old=picker.value;
@@ -159,7 +159,9 @@ export function memories({$,el,btn,panel,close,send,notice,current,dates}){
    picker.replaceChildren(...voices.map(v=>{const o=el('option',v.name);o.value=v.voiceURI;return o}));
    if(voices.some(v=>v.voiceURI===old))picker.value=old;
    if(!voices.length)picker.append(el('option',tl?'Install offline Filipino voice':'Install offline English voice'));
-   play.disabled=again.disabled=picker.disabled=!voices.length;
+   play.disabled=false;again.disabled=picker.disabled=!voices.length;
+   status.hidden=!!voices.length;
+   status.textContent=voices.length?'':!synth?'Voice playback unavailable in this browser.':'No offline '+(tl?'Filipino':'English')+' voice found. Install one on your device, then tap Listen to retry.';
   }
   function pauseReading(){
    serial++;if(active)synth.cancel();active=false;utter=null;
@@ -193,7 +195,7 @@ export function memories({$,el,btn,panel,close,send,notice,current,dates}){
   populate();synth?.addEventListener('voiceschanged',populate);
   const observer=new MutationObserver(()=>{if(!host.isConnected)dispose()});
   observer.observe($('body'),{childList:true});
-  function dispose(){if(dead)return;dead=true;pauseReading();observer.disconnect();synth?.removeEventListener('voiceschanged',populate);box.remove()}
+  function dispose(){if(dead)return;dead=true;pauseReading();observer.disconnect();synth?.removeEventListener('voiceschanged',populate);box.replaceChildren(play)}
   return {dispose,duck,pause:pauseReading,playing:()=>active};
  }
  async function story(){
@@ -202,8 +204,10 @@ export function memories({$,el,btn,panel,close,send,notice,current,dates}){
   let tl=false,data;
   const back=btn('‹',close),lang=btn('Tagalog',()=>{tl=!tl;draw()});
   back.setAttribute('aria-label','Back to chat');lang.disabled=true;
-  bar.append(back,title,lang);panel('Our Story',bar,host);host.append(el('p','Opening our story…'));
-  try{data=await load('pages')}catch{if(host.isConnected)host.replaceChildren(btn('Retry opening Our Story',story),btn('Anniversary date',dates));return}
+  const box=el('div',null,'filmVoice'),play=btn('▶ Listen',()=>{}),status=el('div','Loading story…','filmNote');
+  status.setAttribute('role','status');play.disabled=true;box.append(play);
+  bar.append(back,title,lang);panel('Our Story',bar,box,status,host);host.append(el('p','Opening our story…'));
+  try{data=await load('pages')}catch{status.textContent='Open the story to enable narration.';if(host.isConnected)host.replaceChildren(btn('Retry opening Our Story',story),btn('Anniversary date',dates));return}
   if(!host.isConnected||!$('sheet').open)return;
   lang.disabled=false;
   function draw(){
@@ -250,11 +254,11 @@ export function memories({$,el,btn,panel,close,send,notice,current,dates}){
      card.append(el('h3',tl?'Ang Theme Song Nila':'Their Theme Song'),el('span',mediaState()?.slots.story?.name||'Tibok · Earl Agustin'),el('p',data.reason[tl?0:1]),row);host.append(card);
     }
    });
-   host.append(btn('Anniversary date',dates));host.scrollTop=0;$('sheet').scrollTop=0;reader=narrator(host,bar,tl);
+   host.append(btn('Anniversary date',dates));host.scrollTop=0;$('sheet').scrollTop=0;reader=narrator(host,bar,tl,box,play,status);
   }
   draw();
  }
- $('sheet').addEventListener('close',()=>{reader?.dispose();preview?.pause()});
+ $('sheet').addEventListener('close',()=>{if(!$('sheet').open){reader?.dispose();preview?.pause()}});
  document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
  return {stickers,story,music,stop,pause};
 }
