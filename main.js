@@ -27,11 +27,10 @@ function alignStory(sheet,thread){
   const fit=()=>{
     const r=thread.getBoundingClientRect();
     if(!r.width||!r.height)return;
-    const gap=r.width<500?8:14;
-    sheet.style.setProperty('--story-x',(r.left+gap)+'px');
-    sheet.style.setProperty('--story-y',(r.top+gap)+'px');
-    sheet.style.setProperty('--story-w',Math.max(1,r.width-2*gap)+'px');
-    sheet.style.setProperty('--story-h',Math.max(1,r.height-2*gap)+'px');
+    sheet.style.setProperty('--story-x',r.left+'px');
+    sheet.style.setProperty('--story-y',r.top+'px');
+    sheet.style.setProperty('--story-w',r.width+'px');
+    sheet.style.setProperty('--story-h',r.height+'px');
   };
   const observer=new ResizeObserver(fit);
   observer.observe(thread);window.addEventListener('resize',fit);fit();
@@ -1280,7 +1279,7 @@ $('menu').onclick=()=>{
 };
 $('video').onclick=guard(()=>cloud.start(true));
 $('video').oncontextmenu=e=>{e.preventDefault();if(cloud)panel('Call',btn('Voice call',()=>{close();return cloud.start(false)}),btn('Video call',()=>{close();return cloud.start(true)}))};
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=286',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=287',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
 const chat=document.querySelector('main');
 function route(hash){history.replaceState(null,'','#'+hash)}
 function showChat(){
