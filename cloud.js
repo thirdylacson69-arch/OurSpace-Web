@@ -99,7 +99,73 @@ function zipFiles(entries){
 }
 
 const transfers=new WeakMap();
-export function stopCloudUpload(session){transfers.get(session)?.stop()}
+const OUTBOX='hamstah-outbox-v1';
+function uploader(){
+ const worker=globalThis.navigator?.serviceWorker?.controller;
+ return worker?.scriptURL?.endsWith('/sw.js?v=270')?worker:null;
+}
+export function connectUploads(session,token,uid,notice){
+ if(!globalThis.navigator?.serviceWorker||!globalThis.crypto?.subtle)return;
+ const key=crypto.subtle.digest('SHA-256',new TextEncoder().encode('Hamstah outbox:'+token))
+  .then(bytes=>crypto.subtle.digest('SHA-256',bytes)).then(bytes=>Array.from(new Uint8Array(bytes)).join('-'));
+ session.queueKey=key;session.queueUid=uid;
+ const resume=()=>uploader()?.postMessage({type:OUTBOX,action:'resume'});
+ const updates=e=>{
+  if(e.data?.type!==OUTBOX)return;
+  session.uploadState=e.data.end?null:e.data;
+  if(!transfers.has(session)){
+   if(session.cloudUpdate)session.cloudUpdate(e.data);
+   else if(e.data.end)notice(e.data.text);
+  }
+ };
+ navigator.serviceWorker.addEventListener('message',updates);
+ navigator.serviceWorker.addEventListener('controllerchange',resume);
+ window.addEventListener('online',resume);
+ session.disconnectUploads=()=>{
+  navigator.serviceWorker.removeEventListener('message',updates);
+  navigator.serviceWorker.removeEventListener('controllerchange',resume);
+  window.removeEventListener('online',resume);
+  uploader()?.postMessage({type:OUTBOX,action:'stop'});
+ };
+ resume();
+}
+async function workerUpload(session,files,signal,progress,publish){
+ const worker=uploader();
+ if(!worker||!session.queueKey)return null;
+ const fingerprint=await session.queueKey;
+ if(signal.aborted)throw new DOMException('Cancelled','AbortError');
+ const id=crypto.randomUUID(),channel=new MessageChannel();
+ return new Promise((resolve,reject)=>{
+  let done=false,timer;
+  function finish(result){
+   if(done)return;
+   done=true;clearTimeout(timer);channel.port1.close();
+   signal.removeEventListener('abort',cancel);
+   resolve(result);
+  }
+  function cancel(){
+   worker.postMessage({type:OUTBOX,action:'stop',id});
+   finish({error:'Upload cancelled.'});
+  }
+  function arm(){
+   clearTimeout(timer);
+   timer=setTimeout(()=>{worker.postMessage({type:OUTBOX,action:'resume'});finish({error:'Check background upload progress in Cloud.'})},150000);
+  }
+  signal.addEventListener('abort',cancel,{once:true});
+  channel.port1.onmessage=({data})=>{
+   arm();
+   if(data.busy){finish({error:'Another upload is running. Wait for it to finish.'});return}
+   if(data.published!==undefined){publish(files[data.published],data.meta,data.slot,data.step);return}
+   if(data.text)progress(data.text);
+   if(data.end)finish(data.fallback?null:{saved:data.saved,skipped:data.skipped,error:data.retry||data.failed?data.text:''});
+  };
+  arm();
+  try{worker.postMessage({type:OUTBOX,action:'stage',session:fingerprint,uid:session.queueUid,id,files},[channel.port2])}
+  catch{finish(null)}
+ });
+}
+
+export function stopCloudUpload(session){transfers.get(session)?.stop();session?.disconnectUploads?.()}
 export function showCloud({session,request,isCurrent=()=>true,onBackgroundFinish=()=>{}}){
  if(!session||!request)throw Error('Sign in to open Hamstah Cloud.');
  const ongoing=transfers.get(session);
@@ -233,7 +299,14 @@ export function showCloud({session,request,isCurrent=()=>true,onBackgroundFinish
  }
 
  status.setAttribute('role','status');
- const actions=elx('footer','cloudActions'),add=btn('＋  Upload files',()=>{if(uploading){aborter?.abort();add.disabled=true;status.textContent='Cancelling upload…'}else upload.click()},'cloudPrimary'),refresh=btn('↻',load,'cloudRefresh');refresh.setAttribute('aria-label','Refresh files');add.textContent='Upload';add.prepend(cloudIcon('upload'));const bin=btn('Deleted',()=>{filters.children[filter==='trash'?0:5].click();body.scrollTop=0;pane.scrollTop=0},'hcBin');
+ if(globalThis.Notification&&Notification.permission==='default'&&session.queueKey){
+  const alerts=btn('Enable upload notifications',async()=>{
+   try{const result=await Notification.requestPermission();alerts.textContent=result==='granted'?'Notifications enabled':'Notifications off';alerts.disabled=true}
+   catch{alerts.textContent='Notifications unavailable'}
+  },'hcSelect');
+  hero.append(alerts);
+ }
+ const actions=elx('footer','cloudActions'),add=btn('＋  Upload files', ()=>{if(session.uploadState&&!uploading){uploader()?.postMessage({type:OUTBOX,action:'stop',id:session.uploadState.id});return}if(uploading){aborter?.abort();add.disabled=true;status.textContent='Cancelling upload…'}else upload.click()},'cloudPrimary'),refresh=btn('↻',load,'cloudRefresh');refresh.setAttribute('aria-label','Refresh files');add.textContent='Upload';add.prepend(cloudIcon('upload'));const bin=btn('Deleted',()=>{filters.children[filter==='trash'?0:5].click();body.scrollTop=0;pane.scrollTop=0},'hcBin');
  bin.title='Recently Deleted';actions.append(bin,add,refresh,upload);shell.append(head,body,selectionBar,actions);dialog.append(shell);
  function usage(){used.textContent=fmt(Math.max(0,capacity-available))+" of "+fmt(capacity);quota.textContent=fmt(available)+' available';fill.style.width=(capacity?Math.min(100,Math.max(0,1-available/capacity)*100):0)+'%'}
  const thumbs=photoSessions.get(session)||new Map();
@@ -589,6 +662,10 @@ export function showCloud({session,request,isCurrent=()=>true,onBackgroundFinish
   add.textContent='Cancel upload';refresh.disabled=true;
   let prepared=null,saved=0,skipped=0,error='';
   try{
+   status.textContent='Preparing upload · Keep this tab open';
+   const result=await workerUpload(session,chosen,signal,text=>{status.textContent=text},publishUpload);
+   if(result){saved=result.saved||0;skipped=result.skipped||0;error=result.error||'';return}
+   if(session.queueKey)onBackgroundFinish('Background storage unavailable. Keep this tab open.');
    for(let i=0;i<chosen.length;i++){
     if(!live()||signal.aborted)break;
     const file=chosen[i],prefix=(i+1)+' / '+chosen.length+' · ';
@@ -620,6 +697,14 @@ export function showCloud({session,request,isCurrent=()=>true,onBackgroundFinish
  function dispose(){
   if(!active)return;
   if(transfers.get(session)?.dialog===dialog)transfers.delete(session);
+  if(session.cloudUpdate===updateRemote)session.cloudUpdate=null;
   active=false;observer?.disconnect();queue.clear();background.clear();originals.clear();stopPhotos.abort();aborter?.abort();if(previewURL)URL.revokeObjectURL(previewURL);dialog.remove()}
- document.body.append(dialog);dialog.showModal();active=true;load();return dialog;
+ function updateRemote(msg){
+  if(!live()||uploading)return;
+  status.textContent=msg.text;
+  if(!msg.end)add.textContent='Cancel upload';
+  else{add.textContent='Upload';load().then(()=>{if(live()&&!uploading)status.textContent=msg.text})}
+ }
+ session.cloudUpdate=updateRemote;
+ document.body.append(dialog);dialog.showModal();active=true;load().then(()=>{if(session.uploadState)updateRemote(session.uploadState)});return dialog;
 }
