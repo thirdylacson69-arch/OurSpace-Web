@@ -102,7 +102,7 @@ const transfers=new WeakMap();
 const OUTBOX='hamstah-outbox-v1';
 function uploader(){
  const worker=globalThis.navigator?.serviceWorker?.controller;
- return worker?.scriptURL?.endsWith('/sw.js?v=275')?worker:null;
+ return worker?.scriptURL?.endsWith('/sw.js?v=276')?worker:null;
 }
 export function connectUploads(session,token,uid,notice){
  if(!globalThis.navigator?.serviceWorker||!globalThis.crypto?.subtle)return;
@@ -359,7 +359,7 @@ export function showCloud({session,request,isCurrent=()=>true,onBackgroundFinish
  const streams=new Map();
  function streamSource(f){
   const worker=globalThis.navigator?.serviceWorker;
-  if(!worker?.controller?.scriptURL.endsWith('/sw.js?v=275')||!globalThis.ReadableStream||!crypto.randomUUID)return null;
+  if(!worker?.controller?.scriptURL.endsWith('/sw.js?v=276')||!globalThis.ReadableStream||!crypto.randomUUID)return null;
   const key=crypto.randomUUID(),step=Number(f.chunk)||(f.provider?STEP:250000);
   const size=Number(f.size),mime=MIME[f.name.split('.').pop().toLowerCase()]||'video/mp4';
   if(!Number.isSafeInteger(step)||step<1||step>8388608||!Number.isSafeInteger(size)||size<1)return null;
