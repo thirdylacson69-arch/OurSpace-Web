@@ -1442,3 +1442,14 @@ dialog.hcViewer[open]{position:fixed;inset:0;display:grid;grid-template-rows:aut
 
 .thread>header>button#video{right:10px;left:auto;display:grid;place-items:center;padding:0;pointer-events:auto;z-index:3}
 .thread>header>button#video svg{display:block;pointer-events:none}
+
+.hcViewer .hcStage{touch-action:none}
+.hcViewer .hcStage.zoomed{cursor:grab}
+.hcViewer .hcStage.zoomed:active{cursor:grabbing}
+.hcViewer .hcStage.zoomed video{pointer-events:none}
+.hcViewer .hcSlide{overflow:hidden}
+.hcViewer .hcBottom{gap:clamp(4px,1.6vw,14px);padding-inline:4px;flex-wrap:wrap}
+.hcViewer .hcBottom button[aria-label="Reset zoom"],.hcViewer .hcBottom button[aria-label="Play or pause video"]{font-size:14px;border-radius:16px;padding:0 5px}
+.hcViewer .hcBottom button:disabled{opacity:.4}
+.hcViewer .hcBottom span{min-width:44px;text-align:center}
+@media(max-width:375px){.hcViewer .hcBottom span{width:100%;order:-1;font-size:12px}}
