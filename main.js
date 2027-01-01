@@ -1314,7 +1314,7 @@ $('menu').onclick=()=>{
 };
 $('video').onclick=guard(()=>cloud.start(true));
 $('video').oncontextmenu=e=>{e.preventDefault();if(cloud)panel('Call',btn('Voice call',()=>{close();return cloud.start(false)}),btn('Video call',()=>{close();return cloud.start(true)}))};
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=292',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=293',{updateViaCache:'none'}).catch(()=>notice('Offline installation unavailable.'));
 const chat=document.querySelector('main');
 function route(hash){history.replaceState(null,'','#'+hash)}
 function showChat(){
@@ -1360,7 +1360,7 @@ function syncIcon(){$('appearance').textContent=document.documentElement.dataset
  avatar.onclick=e=>{
   if(skipClick&&e.detail!==0){skipClick=false;return}
   skipClick=false;
-  showPortrait(1);
+  layout.openDetails();
  };
  avatar.addEventListener('keydown',e=>{
   if(e.key===' '&&e.shiftKey){e.preventDefault();if(!e.repeat)book.music()}
